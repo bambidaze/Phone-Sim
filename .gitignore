@@ -1,0 +1,25 @@
+# Ren'Py compiled and generated files
+*.rpyc
+*.rpyb
+*.rpymc
+*.bak
+game/cache/
+game/saves/
+cache/
+saves/
+
+# Logs and crash reports
+log.txt
+traceback.txt
+errors.txt
+files.txt
+
+# Builds and backups (kept off GitHub on purpose)
+*.zip
+*-dists/
+*.exe
+
+# OS clutter
+Thumbs.db
+desktop.ini
+.DS_Store
