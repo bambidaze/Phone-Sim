@@ -79,6 +79,10 @@ label d2_wake_up:
     $ phone_think("Off. Damn. Five more minutes...")
     $ time_lapse(hour=5, minute=40, day=game_day, month=game_month)
     $ phone_think("The alarm again. Fuck. Got to get up.")
+    $ relief_where = "home_morning"
+    call relief_check_sam
+    $ relief_where = "home"
+    show screen phone_lock
     $ time_lapse(hour=6, minute=0, day=game_day, month=game_month)
     $ set_battery(97)
     $ phone_think("Six o'clock. Time to drive to work.")

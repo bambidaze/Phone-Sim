@@ -76,6 +76,16 @@ init python:
             "[sam_nm] locks the stall door, sits down and opens a private window on his phone.",
             "Somebody is washing their hands outside. He waits until the door swings shut.",
         ],
+        "home_night": [
+            "Midnight is close. Upstairs, [emma_nm] is asleep with her back to his side of the bed.",
+            "[sam_nm] sits in the dark living room, the game long over, too wired to follow her up.",
+            "He tells himself he'll check the scores. His thumb has other ideas.",
+        ],
+        "home_morning": [
+            "Ten to six. The house is dark and [emma_nm] is still asleep.",
+            "[sam_nm] should be in the shower. Instead he's on the edge of the bed with his phone, wide awake in all the wrong ways.",
+            "Twenty minutes before he has to leave. Plenty of time, if he's quick.",
+        ],
     }
 
     relief_after = [
@@ -1036,10 +1046,8 @@ label relief_check_sam:
                 if get_counter(relief_ident) < relief_value:
                     set_counter(relief_ident, relief_value, "relief test: stats lifted")
             relief_stats_lifted = True
-    if relief_force_test or relief_level == "urgent":
+    if relief_force_test or relief_level in ("urgent", "restless"):
         call relief_scene_sam
-    elif relief_level == "restless":
-        $ phone_think("Too much energy and too much quiet. I should find something to do with my hands.")
     return
 
 

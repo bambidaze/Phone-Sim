@@ -14,7 +14,7 @@
 # True: the scene plays every time the check is called, whatever his horniness is.
 # Use it to see the scene without waiting for the numbers to climb. SET THIS TO False
 # BEFORE YOU RELEASE THE GAME.
-define relief_force_test = True
+define relief_force_test = False
 
 # True: the placeholder video plays on the sideways phone. False: the scene skips the
 # video and goes straight to his thoughts (use it if the video gives any trouble).
@@ -73,4 +73,4 @@ define relief_forced_percent = 100
 # True: while testing, a dream plays at the end of every day on which he has any imprint.
 # False: the real rule, a dream only if he went to bed horny or made an imprint that day.
 # SET THIS TO False BEFORE YOU RELEASE THE GAME.
-define dream_force_test = True
+define dream_force_test = False

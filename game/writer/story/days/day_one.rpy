@@ -422,6 +422,10 @@ label d1_football_night:
     $ renpy.write_log("D1 football_night: Football path")
     show screen phone_lock
     $ phone_think("Nothing from <emma_nm>. Still in a huff, I bet... and fast asleep.")
+    $ relief_where = "home_night"
+    call relief_check_sam
+    $ relief_where = "home"
+    show screen phone_lock
     $ phone_think("Low battery. I'd better put my phone on charge.")
     jump day1_end
 
