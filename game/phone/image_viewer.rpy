@@ -656,6 +656,31 @@ screen image_preview(img=None, video=None, length=None, wallpaper=None, wallpape
                             font font_wallpaper_button
                             yalign 0.5
 
+            # SAVE TO MY PHONE: on someone else's phone, a picture or video can
+            # be copied into the gallery of the person looking. It sits at the
+            # top of the panel, so pressing it doesn't close the viewer.
+            if (img or video) and phone_owner_now != phone_pov:
+                $ is_saved = phone_has_saved(img, video)
+                button:
+                    xalign 0.5
+                    yalign 0.0
+                    yoffset wallpaper_button_gap + 50     # below the status bar
+                    xysize (wallpaper_button_width, wallpaper_button_height)
+                    padding (0, 0)
+                    background Transform(Frame(wallpaper_button_image, 25, 25, 25, 25), matrixcolor=TintMatrix(wallpaper_button_done_color if is_saved else wallpaper_button_color))
+                    hover_background Transform(Frame(wallpaper_button_image, 25, 25, 25, 25), matrixcolor=TintMatrix(wallpaper_button_done_color if is_saved else wallpaper_button_hover))
+                    action (NullAction() if is_saved else Function(save_to_my_phone, img, video, length))
+                    hbox:
+                        align (0.5, 0.5)
+                        spacing 8
+                        if is_saved:
+                            text "✓" size wallpaper_button_size color wallpaper_button_done_text font "DejaVuSans.ttf" yalign 0.5
+                        text chat_clean(save_to_my_phone_done_text if is_saved else save_to_my_phone_text):
+                            size wallpaper_button_size
+                            color (wallpaper_button_done_text if is_saved else wallpaper_button_text_color)
+                            font font_wallpaper_button
+                            yalign 0.5
+
     # A portrait video closes by itself once it has played for its length.
     if video and length and not sideways:
         timer length + 0.5 action Hide("image_preview")

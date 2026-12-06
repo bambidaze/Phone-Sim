@@ -39,7 +39,8 @@ screen wait_for_click():
 # ONE BUBBLE, for every chat. The player's bubbles sit on the right, everyone
 # else's on the left. A name shows above the bubble only in group chats.
 # A bubble can hold the typing dots, words, a picture or a video thumbnail
-# (tap it to open it big), and the time. The soft outline (bubble_edge_* in
+# (tap it to open it big), and the time (with the read ticks on your own
+# messages: chat_time_row in read_ticks.rpy). The soft outline (bubble_edge_* in
 # core_chats.rpy) is drawn over the bubble picture.
 screen chat_bubble(msg, mine):
     $ is_typing = msg.get("kind") == "typing"
@@ -83,11 +84,11 @@ screen chat_bubble(msg, mine):
                 if has_text:
                     text msg["text"] size chat_text_size color bub_text font font_chat
                 if msg.get("time"):
-                    text msg["time"] size chat_time_size color bub_time font font_chat_time xalign 1.0
+                    use chat_time_row(msg, mine, bub_time, dm)
             else:
                 text msg["text"] size chat_text_size color bub_text font font_chat
                 if msg.get("time"):
-                    text msg["time"] size chat_time_size color bub_time font font_chat_time xalign 1.0
+                    use chat_time_row(msg, mine, bub_time, dm)
 
 # A grey line in the middle of a chat: notice(...), "5 minutes later",
 # "End of chat".
@@ -120,8 +121,8 @@ init python:
         pct = max(0, min(100, phone_dim_percent))
         return phone_dim_color[:7] + ("%02x" % int(round(pct * 255 / 100.0)))
 
-# THE THOUGHT CARD. While it shows, a dark layer (phone_dim_percent) covers
-# the whole phone, banner included, so the card is the only bright thing on
+# THE THOUGHT CARD. While it shows (and thought_dim is True), a dark layer
+# (phone_dim_percent) covers the whole phone, banner included, so the card is the only bright thing on
 # it. The layer is cut to the shape of the phone (the frame and the lock
 # wallpaper), so the game picture around the phone is not darkened. The card
 # is made from the banner pictures, so it matches them, and it grows upward
@@ -139,10 +140,12 @@ screen phone_thought(thought_text, thought_name=None):
     key "K_RETURN" action Return(True)
     key "K_KP_ENTER" action Return(True)
 
-    add AlphaMask(Solid(dim_layer_color(), xysize=(471, 945)), phone_screen_mask):
-        at thought_fade
-        xalign 1.0
-        ypos 50
+    # The dark layer: switched on or off with thought_dim (core_chats.rpy).
+    if thought_dim:
+        add AlphaMask(Solid(dim_layer_color(), xysize=(471, 945)), phone_screen_mask):
+            at thought_fade
+            xalign 1.0
+            ypos 50
 
     $ card_bg = Fixed(
         Transform(Frame("new_banner_fill", 20, 20, 20, 20), matrixcolor=TintMatrix(thought_bar_color), alpha=thought_card_alpha),
@@ -458,7 +461,7 @@ screen title_banner(title, right_text=None, pill_text=None, pill_action=None):
 #                        OFFLINE or typing...
 screen phone_banner(notification=False):
     if notification:
-        use new_banner(contact_display(current_contact), contact_avatar(current_contact), status_notify_text, new_banner_dot_color, new_banner_ring_color, True, banner_top)
+        use new_banner(contact_display(current_contact), contact_picture(current_contact), status_notify_text, new_banner_dot_color, new_banner_ring_color, True, banner_top)
         textbutton "":
             xalign 1.0
             xoffset banner_x
@@ -474,7 +477,7 @@ screen phone_banner(notification=False):
     else:
         $ head_words, head_dot = banner_status(current_status)
         $ head_ring = new_banner_ring_color if str(current_status).lower() in ("online", "typing") else new_banner_edge_color
-        use new_banner(contact_display(current_contact), contact_avatar(current_contact), head_words, head_dot, head_ring, False, banner_top)
+        use new_banner(contact_display(current_contact), contact_picture(current_contact), head_words, head_dot, head_ring, False, banner_top)
 
 # ONE DARK PANEL. "rect" is (x, y, width, height) on the frame picture. The
 # pictures are white and stretch to any size with their corners kept; the

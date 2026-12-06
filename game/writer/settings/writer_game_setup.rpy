@@ -91,6 +91,7 @@ init python:
     character("barbara", name="Barbara", nickname="Babs",    surname_of="alex",   role="Alex's wife")
     character("megan",   name="Megan",   nickname="Red",     surname="O'Reilly",  role="The new hire at your work")
     character("bethany", name="Bethany", nickname="Beth",    surname="Cooper",    role="Love interest")
+    character("clyde",   name="Clyde",                       surname="Mercer",    role="A man Emma followed on InstaGab")
 
 define name_max_length = 15    # the most letters allowed in one name, nickname or surname
 

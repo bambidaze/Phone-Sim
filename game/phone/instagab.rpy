@@ -4,8 +4,9 @@
 # A writer never needs to open this file:
 #   - the look, sizes, colours and wording are in core_instagab.rpy
 #   - the people, their bios and the pictures they start with are in
-#     writer/story/instagab/instagab_profiles.rpy, which also lists the story
-#     lines ($ ig_add_post(...), $ ig_add_followers(...) and so on)
+#     writer/instagab/ (one file per person). The story lines
+#     ($ ig_add_post(...), $ ig_add_followers(...) and so on) are listed in the
+#     header of writer/story/days/day_one.rpy
 #
 # HOW A PLAYER MOVES AROUND
 #   InstaGab icon (home screen) -> Sam's feed (the first page, like the real app)
@@ -40,7 +41,7 @@
 
 ##############################################################################
 # WHAT IS SAVED WITH THE GAME (the story changes these with the lines listed in
-# writer/story/instagab/instagab_profiles.rpy)
+# the header of writer/story/days/day_one.rpy)
 ##############################################################################
 
 default ig_online = {}        # {character id: True or False}: the green or red circle
@@ -51,9 +52,13 @@ default ig_scene_hint = ""    # the writer's own hint words for the scene the st
 default ig_comments_view = None   # (who, key) of the post whose comments page is open, or None (the hint box reads it)
 default ig_pills_open = False     # True once Sam has tapped "Add a comment..." and the comment pills are showing
 default ig_tap_wait = False       # True while the scene is over and the page waits for a tap to go on (the hint box reads it)
-default ig_follow_changes = {}   # {character id: True or False}: the people Sam has followed or unfollowed since the game began. Anyone not here follows the starting list (ig_feed_from in instagab_profiles.rpy)
+default ig_follow_changes = {}   # {character id: True or False}: the people Sam has followed or unfollowed since the game began. Anyone not here follows the starting list (follows= in that person's file, writer/instagab/)
 default ig_pending = []       # everything waiting for Sam, oldest first (the bell's list): [{"kind": "dm", "who": "tammy", "chat": "label", "text": "words", "image": ""}, ...]
-default ig_liked = {}         # {"emma:s0": True}: the posts Sam has liked
+default ig_liked = {}         # (from before likes were kept by name; moved into ig_likes when a save loads)
+default ig_likes = {}         # {"bethany:a0": ["clyde", "sam"]}: who likes each post now, oldest first (everyone sees it)
+default ig_unlikes = {}       # {"bethany:a0": ["sam"]}: who liked a post and then took it back
+default ig_like_done = []     # ["sam|bethany:a0"]: likes whose on_like reaction has happened (once each)
+default ig_like_dm_queue = [] # [(time, (who, chat, words))]: DMs a like has set off, waiting to arrive
 default ig_saved = {}         # the posts Sam has saved
 default ig_added = {}         # {character id: [posts the story has added, oldest first]}
 default ig_deltas = {}        # {character id: {"followers": +3, "following": +1}}: changes to the starting numbers
@@ -102,6 +107,50 @@ init -5 python:
                 "replies": list(replies or []), "then": list(then or []), "dm": dm,
                 "ends_browsing": ends_browsing}
 
+    # WHAT A LIKE SETS OFF (a post's "on_like", one per person who might like it):
+    #     "on_like": {"sam": like_reaction(change={"sam_to_bethany": 1},
+    #                                      remember="sam_liked_glam",
+    #                                      dm=("bethany", "bethany_dm_glam", "Oh, what did you like the most?"))},
+    #   change    counters to move
+    #   remember  a name to remember it by (its value is "liked"); or just ask liked("sam", "bethany_glam")
+    #   dm        a DM that arrives dm_delay seconds later. Only while the player is free to
+    #             look around (browse_phone, or once the written story is over), like a
+    #             comment's dm=. Its chat label ends by jumping back to the browsing.
+    #   dm_delay  seconds before it arrives (ig_like_dm_delay in core_instagab.rpy if left out)
+    # It happens once: the first time that person likes the post.
+    def like_reaction(change=None, remember=None, dm=None, dm_delay=None):
+        if dm is not None and not (isinstance(dm, (list, tuple)) and len(dm) == 3):
+            raise Exception("like_reaction: dm= needs three parts: (\"bethany\", \"chat_label\", \"the words in the inbox\").")
+        return {"change": change, "remember": remember, "dm": tuple(dm) if dm else None, "dm_delay": dm_delay}
+
+    # ------------------------------------------------------------------
+    # THE PEOPLE ON INSTAGAB: one file each in game/writer/instagab/ (ig_emma.rpy...).
+    # Each file has one ig_page(...) line. See writer/instagab/ig_template.rpy.
+    # ------------------------------------------------------------------
+    ig_people = {}          # character id -> their page (filled in by ig_page)
+    ig_feed_from = {}       # character id -> whose posts are in their feed at the start
+    ig_dm_items = []        # extra rows on the player's InstaGab messages page
+
+    def ig_page(who, bio="", followers=0, following=0, posts=None, follows=None, inbox=None, name=None, handle=None):
+        if not isinstance(who, str) or not who:
+            raise Exception("ig_page needs the character's id first, in quotes, like ig_page(\"emma\", ...).")
+        if who in ig_people:
+            raise Exception("ig_page: there are two InstaGab pages for '" + who + "'. Each person has one file in game/writer/instagab/.")
+        if posts is not None and not isinstance(posts, (list, tuple)):
+            raise Exception("ig_page(\"" + who + "\"): posts= needs a list, like posts=[{...}, 2, 3].")
+        if follows is not None and not isinstance(follows, (list, tuple)):
+            raise Exception("ig_page(\"" + who + "\"): follows= needs a list of ids, like follows=[\"emma\", \"tammy\"].")
+        page = {"id": who, "bio": bio, "followers": followers, "following": following, "posts": list(posts or [])}
+        if name:
+            page["name"] = name
+        if handle:
+            page["handle"] = handle
+        ig_people[who] = page
+        if follows is not None:
+            ig_feed_from[who] = list(follows)
+        if inbox:
+            ig_dm_items.extend(inbox)
+
 init python:
     import re
     import time
@@ -123,21 +172,74 @@ init python:
         renpy.restart_interaction()
 
     # Adds a post to someone's page (and to Sam's feed, if Sam follows them).
-    #     $ ig_add_post("emma", {"image": "emma_2", "caption": "Sunday"})
-    def ig_add_post(cid, post):
+    #     $ ig_add_post("emma", {"name": "emma_sunday", "image": "emma_2", "caption": "Sunday"})
+    # "name" is the post's short name: the story uses it to find the post again.
+    # Every phone whose owner follows the poster gets "posted a new picture" in its bell.
+    # The phone in hand also gets the banner and the sound. The notice stays until that
+    # post has been looked at (see ig_post_seen).
+    #     $ ig_add_post("emma", {...}, quiet=True)    no notice at all (for a scene that
+    #                                                  sends its own with ig_notify)
+    def ig_add_post(cid, post, quiet=False):
         ig_person(cid)                      # a clear error if the id is not in ig_people
+        name = post.get("name")
+        if name is not None:
+            found = ig_find(name, quiet=True)
+            if found is not None:
+                raise Exception("ig_add_post(\"" + str(cid) + "\"): there is already a post called \"" + str(name) + "\". Each post needs its own name.")
         store.ig_seq += 1
         new = {}
         new.update(post)
         new["seq"] = store.ig_seq
+        lkey = cid + ":a" + str(len(store.ig_added.get(cid, [])))
         store.ig_added[cid] = store.ig_added.get(cid, []) + [new]
+        if not quiet:
+            ig_post_notice(cid, new, lkey)
         renpy.restart_interaction()
+
+    # "posted a new picture" for every phone whose owner follows the poster.
+    def ig_post_notice(cid, post, lkey):
+        for owner in phones:
+            me = ig_me_of(owner)
+            if me == cid or (owner != me and owner != store.player_id):
+                continue                    # the poster's own phone, or a phone with no InstaGab page
+            if cid not in ig_followed_ids(me):
+                continue
+            entry = {"kind": "post", "who": cid, "chat": "", "text": store.ig_activity_texts["post"],
+                     "image": post.get("image") or "", "post": lkey}
+            ig_notice_to(owner, entry, banner=True)
+
+    # Puts a notice in one phone's bell. On the phone in hand it can also pop up the
+    # banner and play the sound (only the sound if no phone screen is up just now).
+    def ig_notice_to(owner, entry, banner=False):
+        if owner != store.phone_owner_now:
+            things = phone_things(owner)
+            things["ig_pending"] = list(things["ig_pending"]) + [entry]
+            return
+        ig_pending_add(entry)
+        if not banner:
+            return
+        renpy.play(store.sound_ig_notification, channel="sound")
+        if any(renpy.get_screen(n) for n in list(phone_app_screens) + list(ig_screen_names)):
+            ask_contact_name(entry["who"])
+            store.ig_banner = {"kind": entry["kind"], "who": entry["who"], "chat": "", "text": entry["text"], "image": entry.get("image", "")}
+            store.show_ig_notification = True
+            renpy.show_screen("ig_dm_flash")
+
+    # A post has been looked at (its picture opened big, its comments opened, liked, or
+    # its row in the bell tapped): any notice about it leaves the bell of the phone in hand.
+    def ig_post_seen(lkey):
+        rows = ig_pending_rows()
+        keep = [p for p in rows if p.get("post") != lkey]
+        if len(keep) != len(rows):
+            store.ig_pending = keep
+            renpy.restart_interaction()
 
     # ------------------------------------------------------------------
     # WHO SAM FOLLOWS
-    # At the start, Sam follows the people in ig_feed_from (instagab_profiles.rpy).
+    # At the start, Sam follows the people in follows= in his file (writer/instagab/ig_sam.rpy).
     # The Follow button on a profile changes that, and so can the story:
     #     $ ig_follow("bethany")        $ ig_unfollow("bethany")
+    #     $ ig_follow("bethany", by="emma")     on another phone (Emma follows Bethany)
     #     if ig_follows("bethany"):     in the story, to go one way or the other
     # ------------------------------------------------------------------
 
@@ -145,25 +247,31 @@ init python:
     # the first phone's owner is the player; another phone's owner is used when that
     # character has a page in ig_people. Each phone has its own feed and its own follows.
     def ig_me():
-        who = store.phone_owner_now
-        return who if who in store.ig_people else store.player_id
+        return ig_me_of(store.phone_owner_now)
+
+    # The InstaGab page of any phone's owner (the player's for a phone with no page).
+    def ig_me_of(owner):
+        return owner if owner in store.ig_people else store.player_id
 
     # The key a follow is stored under: the plain id on the first phone, "phone:id" on others.
-    def ig_fk(cid):
-        return cid if ig_me() == store.player_id else ig_me() + ":" + cid
+    def ig_fk(cid, me=None):
+        me = me or ig_me()
+        return cid if me == store.player_id else me + ":" + cid
 
     # ig_feed_from is a list (the first phone's) or {"phone": [ids]} for several phones.
-    def ig_start_list():
+    def ig_start_list(me=None):
+        me = me or ig_me()
         f = store.ig_feed_from
         if isinstance(f, dict):
-            return list(f.get(ig_me(), []))
-        return list(f) if ig_me() == store.player_id else []
+            return list(f.get(me, []))
+        return list(f) if me == store.player_id else []
 
-    # The ids followed now, the starting list first.
-    def ig_followed_ids():
+    # The ids followed now, the starting list first. me= asks for another page than
+    # the phone in hand's.
+    def ig_followed_ids(me=None):
         ch = store.ig_follow_changes
-        me = ig_me()
-        ids = [c for c in ig_start_list() if ch.get(ig_fk(c), True)]
+        me = me or ig_me()
+        ids = [c for c in ig_start_list(me) if ch.get(ig_fk(c, me), True)]
         for k, v in ch.items():
             if not v:
                 continue
@@ -175,27 +283,32 @@ init python:
                 ids.append(c)
         return ids
 
-    def ig_follows(who):
-        return ig_person(who)["id"] in ig_followed_ids()
+    # by= is whose phone does the following (the phone in hand if left out):
+    #     $ ig_follow("bethany", by="emma")      Emma follows Bethany, from her own phone
+    def ig_follows(who, by=None):
+        me = ig_me_of(by) if by else None
+        return ig_person(who)["id"] in ig_followed_ids(me)
 
-    def ig_follow(who):
+    def ig_follow(who, by=None):
         cid = ig_person(who)["id"]
-        if cid == ig_me():
+        me = ig_me_of(by) if by else ig_me()
+        if cid == me:
             return
-        if not ig_follows(cid):
-            ig_change(ig_me(), "following", 1, False)     # "following" goes up by one
+        if not ig_follows(cid, by):
+            ig_change(me, "following", 1, False)          # "following" goes up by one
             ig_change(cid, "followers", 1, False)         # and so do their "followers"
-        store.ig_follow_changes[ig_fk(cid)] = True
+        store.ig_follow_changes[ig_fk(cid, me)] = True
         renpy.restart_interaction()
 
-    def ig_unfollow(who):
+    def ig_unfollow(who, by=None):
         cid = ig_person(who)["id"]
-        if cid == ig_me():
+        me = ig_me_of(by) if by else ig_me()
+        if cid == me:
             return
-        if ig_follows(cid):
-            ig_change(ig_me(), "following", -1, False)
+        if ig_follows(cid, by):
+            ig_change(me, "following", -1, False)
             ig_change(cid, "followers", -1, False)
-        store.ig_follow_changes[ig_fk(cid)] = False
+        store.ig_follow_changes[ig_fk(cid, me)] = False
         renpy.restart_interaction()
 
     # What the Follow / Following button does. If Sam follows someone whose friend request
@@ -268,12 +381,18 @@ init python:
                 if p["kind"] == entry["kind"] and p["who"] == entry["who"] and p.get("chat") == entry.get("chat"):
                     store.ig_pending = rows
                     return
+        if entry.get("post"):
+            for p in rows:
+                if p["kind"] == entry["kind"] and p["who"] == entry["who"] and p.get("post") == entry["post"]:
+                    store.ig_pending = rows
+                    return
         store.ig_pending = rows + [entry]
 
     # Sam has looked at the list: the pop-up kinds (likes, comments...) are done with.
-    # DMs and friend requests stay until they are dealt with.
+    # DMs and friend requests stay until they are dealt with, and so does a notice tied
+    # to a post: it goes when that post has been looked at (ig_post_seen).
     def ig_pending_clear_passive():
-        store.ig_pending = [p for p in ig_pending_rows() if p["kind"] not in ig_passive_kinds]
+        store.ig_pending = [p for p in ig_pending_rows() if p["kind"] not in ig_passive_kinds or p.get("post")]
 
     # What tapping a row does.
     def ig_pending_action(p):
@@ -281,7 +400,12 @@ init python:
         if kind == "follow_request":
             return ig_go("instagab_profile", who=p["who"], request=True)
         if kind == "dm":
+            if not p.get("chat"):
+                return ig_open_dm_history(p["who"], ig_go("instagab_pending"))
             return [Function(ig_close_all), Jump(p["chat"])]
+        if p.get("post"):
+            who, key = p["post"].split(":", 1)
+            return [Function(ig_post_seen, p["post"])] + ig_go("instagab_feed") + [Show("instagab_comments", who=who, key=key)]
         if p.get("image"):
             return Show("image_preview", img=p["image"], wallpaper_btn=False)
         return ig_go("instagab_profile", who=p["who"], back=ig_go("instagab_pending"))
@@ -347,7 +471,9 @@ init python:
     # to the page even if they miss the banner.
     #   inside=True   for a pop-up banner while Sam is already inside InstaGab (it shows over the
     #                 comments, then goes by itself)
-    def ig_notify(kind, who, chat=None, text=None, lock=False, thought=None, force=False, image=None, inside=False):
+    #   post="emma_beach"  ties a pop-up notice to that post: it stays in the bell until the
+    #                 post has been looked at
+    def ig_notify(kind, who, chat=None, text=None, lock=False, thought=None, force=False, image=None, inside=False, post=None):
         if kind not in ("dm", "follow_request") + ig_passive_kinds:
             raise Exception("ig_notify: the kind '" + str(kind) + "' is not one of: \"dm\", \"follow_request\", \"like\", \"accepted\", \"comment\", \"post\", \"mention\".")
         if image and not renpy.has_image(image):
@@ -359,6 +485,12 @@ init python:
                 raise Exception("ig_notify: there is no label called '" + str(chat) + "'. Write it as chat=\"bethany_dm_night1\".")
         elif thought:
             raise Exception("ig_notify: thought= only works with \"dm\" banners.")
+        lkey = None
+        if post is not None:
+            if kind not in ig_passive_kinds:
+                raise Exception("ig_notify: post= only works with the pop-up kinds: like, accepted, comment, post, mention.")
+            pw, pk = ig_where(post)
+            lkey = pw + ":" + pk
         if text is None:
             if kind == "follow_request":
                 text = store.ig_request_text
@@ -402,7 +534,10 @@ init python:
         # A like, a comment and the rest: the banner shows, the sound plays, and it
         # goes by itself. Nothing to tap, and the story carries straight on.
         if kind in ig_passive_kinds:
-            ig_pending_add({"kind": kind, "who": who, "chat": "", "text": text, "image": image or ""})
+            entry = {"kind": kind, "who": who, "chat": "", "text": text, "image": image or ""}
+            if lkey:
+                entry["post"] = lkey
+            ig_pending_add(entry)
             store.show_ig_notification = True
             renpy.play(sound_ig_notification, channel="sound")
             renpy.pause(ig_activity_seconds, hard=True)
@@ -456,7 +591,7 @@ init python:
             return who
         key = who or ig_me()
         if key not in store.ig_people:
-            raise Exception("InstaGab: there is no person with the id '" + str(key) + "' in ig_people (writer/story/instagab/instagab_profiles.rpy).")
+            raise Exception("InstaGab: there is no person with the id '" + str(key) + "' on InstaGab. Make its page: game/writer/instagab/ig_" + str(key) + ".rpy (copy ig_template.rpy).")
         return store.ig_people[key]
 
     # The name to show: the player's own choice for that character.
@@ -491,9 +626,22 @@ init python:
     def ig_following(p):
         return max(0, p["following"] + store.ig_deltas.get(p["id"], {}).get("following", 0))
 
+    # THE FOLLOWERS AND FOLLOWING LISTS (tap the numbers on a page). Only people with a
+    # page are named; the rest of the number shows as "and 60 others".
+    # Who someone follows is follows= in their file (writer/instagab/), changed by
+    # ig_follow / ig_unfollow (with by= for someone who is not holding the phone).
+    def ig_following_ids(who):
+        cid = ig_person(who)["id"]
+        return [c for c in ig_followed_ids(cid) if c in store.ig_people]
+
+    def ig_follower_ids(who):
+        cid = ig_person(who)["id"]
+        return [c for c in store.ig_people if c != cid and cid in ig_followed_ids(c)]
+
     # ------------------------------------------------------------------
-    # POSTS. A post is found by its person and a key: "s0" is the first picture
-    # of their starting list, "a0" the first one the story added.
+    # POSTS. Inside the game a post is kept by its person and a key: "s0" is the
+    # first picture of their starting list, "a0" the first one the story added.
+    # Writers use the post's short name instead (see ig_find below).
     # ------------------------------------------------------------------
 
     # All of a person's posts, newest first: [(key, post), ...]
@@ -502,7 +650,38 @@ init python:
         out = [("a" + str(i), added[i]) for i in range(len(added) - 1, -1, -1)]
         return out + [("s" + str(i), post) for i, post in enumerate(p["posts"])]
 
-    def ig_post(who, key):
+    # POST NAMES. A post can have a short name ("name": "emma_tagged"), so the story
+    # finds it by name instead of by its place on the page:
+    #     $ ig_open_comments("emma_tagged")        if ig_commented("tammy_club"):
+    # Gives back (person id, key), or a clear error naming the posts that exist.
+    def ig_find(name, quiet=False):
+        for cid, p in store.ig_people.items():
+            for i, post in enumerate(store.ig_added.get(cid, [])):
+                if isinstance(post, dict) and post.get("name") == name:
+                    return (cid, "a" + str(i))
+            for i, post in enumerate(p.get("posts", [])):
+                if isinstance(post, dict) and post.get("name") == name:
+                    return (cid, "s" + str(i))
+        if quiet:
+            return None
+        raise Exception("There is no InstaGab post called \"" + str(name) + "\". The posts with names so far: " + (", ".join(ig_post_names()) or "none") + ". (A post the story adds only exists once its ig_add_post line has run.)")
+
+    def ig_post_names():
+        names = []
+        for cid, p in store.ig_people.items():
+            for post in list(store.ig_added.get(cid, [])) + list(p.get("posts", [])):
+                if isinstance(post, dict) and post.get("name"):
+                    names.append(post["name"])
+        return names
+
+    # (who, key) from either a post name ("emma_tagged") or the old two parts ("emma", "a0").
+    def ig_where(who, key=None):
+        if key is None:
+            return ig_find(who)
+        return (who, key)
+
+    def ig_post(who, key=None):
+        who, key = ig_where(who, key)
         p = ig_person(who)
         if key[0] == "a":
             return store.ig_added[p["id"]][int(key[1:])]
@@ -526,21 +705,39 @@ init python:
         return max(post.get("comments", 0), len(ig_comment_list(post))) + extra
 
     # ------------------------------------------------------------------
-    # SAM'S COMMENTS. A post can have a "comment_menu" (see the cheat sheet in
-    # instagab_profiles.rpy): a list of comment_option(...) lines. Sam taps
-    # "Add a comment...", picks one, and it goes to the top of the comments.
+    # COMMENTS. A post can have a "comment_menu" (see the cheat sheet in
+    # writer/instagab/ig_template.rpy). Whoever holds the phone taps "Add a comment...",
+    # picks one, and it goes to the top of the comments under THEIR name.
+    #   a list                   the player's buttons (on their own phone)
+    #   {"sam": [...], "emma": [...]}   each person's own buttons: on Emma's
+    #                            phone, her buttons, and her name on the comment
     # ------------------------------------------------------------------
 
-    # The menu Sam has right now on a post: [] when there is none, or he is done.
-    def ig_comment_now(who, key):
-        lkey = who + ":" + key
-        if lkey in store.ig_comment_offer:
-            return store.ig_comment_offer[lkey]
-        return ig_post(who, key).get("comment_menu", [])
+    # A post's starting buttons for the person whose phone this is.
+    def ig_menu_of(post, me=None):
+        menu = post.get("comment_menu") or []
+        me = me or ig_me()
+        if isinstance(menu, dict):
+            return list(menu.get(me, []))
+        return list(menu) if me == store.player_id else []
 
-    # Sam picked number i from the menu.
+    # Where a person's menu for a post is kept while they comment: "emma|tammy:a0".
+    # (The player's is kept under the plain "tammy:a0", as before.)
+    def ig_offer_key(lkey, me=None):
+        me = me or ig_me()
+        return lkey if me == store.player_id else me + "|" + lkey
+
+    # The menu the phone's owner has right now on a post: [] when there is none, or done.
+    def ig_comment_now(who, key):
+        ok = ig_offer_key(who + ":" + key)
+        if ok in store.ig_comment_offer:
+            return store.ig_comment_offer[ok]
+        return ig_menu_of(ig_post(who, key))
+
+    # Number i was picked from the menu.
     def ig_pick_comment(who, key, i):
         lkey = who + ":" + key
+        ok = ig_offer_key(lkey)
         o = ig_comment_now(who, key)[i]
         renpy.write_log("IG comment picked on %s: '%s' ends_browsing=%s browsing=%s story_over=%s replies=%d", lkey, o["label"], o.get("ends_browsing"), store.ig_browsing, store.story_over, len(o["replies"]))
         if o.get("change"):
@@ -553,14 +750,14 @@ init python:
         if o.get("dm") and store.story_over:
             ig_queue_dm(*o["dm"])
         store.ig_added_comments[lkey] = store.ig_added_comments.get(lkey, []) + [(ig_me(), o["text"])]
-        store.ig_comment_offer[lkey] = []   # no menu while the replies come in
+        store.ig_comment_offer[ok] = []     # no menu while the replies come in
         if o["replies"]:
             store.ig_reply_queue = store.ig_reply_queue + [(lkey, cid, words) for cid, words in o["replies"]]
-            store.ig_reply_then[lkey] = o["then"]
+            store.ig_reply_then[ok] = o["then"]
             store.ig_reply_last = o["text"]
             store.ig_reply_ready_at = time.time() + ig_reply_wait(o["replies"][0][1], o["text"])
         else:
-            store.ig_comment_offer[lkey] = o["then"]
+            store.ig_comment_offer[ok] = o["then"]
         if (o.get("ends_browsing") or not o["then"]) and store.ig_browsing:
             if o["replies"]:
                 store.ig_end_pending = True     # ig_release_reply ends the browsing after the last reply
@@ -612,7 +809,10 @@ init python:
         if store.ig_reply_queue:
             store.ig_reply_ready_at = time.time() + ig_reply_wait(store.ig_reply_queue[0][2], words)
         if not [q for q in store.ig_reply_queue if q[0] == lkey]:
-            store.ig_comment_offer[lkey] = store.ig_reply_then.get(lkey, [])
+            # The replies are in: whoever was waiting on this post gets their next menu.
+            for ok in list(store.ig_reply_then):
+                if ok == lkey or ok.endswith("|" + lkey):
+                    store.ig_comment_offer[ok] = store.ig_reply_then.pop(ok)
             renpy.write_log("IG last reply landed on %s: end_pending=%s browsing=%s", lkey, store.ig_end_pending, store.ig_browsing)
             if store.ig_end_pending and store.ig_browsing:
                 store.ig_end_pending = False
@@ -663,13 +863,16 @@ init python:
         renpy.show_screen("phone_homescreen")
 
     # Opens a post's comments over the feed (the day file uses this to take Sam to a picture).
-    def ig_open_comments(who, key):
+    #     $ ig_open_comments("emma_tagged")      (or the old way: "emma", "a0")
+    def ig_open_comments(who, key=None):
+        who, key = ig_where(who, key)
         ig_post(who, key)               # a clear error if there is no such post
         renpy.show_screen("instagab_feed")
         renpy.show_screen("instagab_comments", who=who, key=key)
 
-    # True once Sam has commented on that post (for the day file: if ig_commented("tammy", "s0"):).
-    def ig_commented(who, key):
+    # True once Sam has commented on that post (for the day file: if ig_commented("tammy_club"):).
+    def ig_commented(who, key=None):
+        who, key = ig_where(who, key)
         return any(c[0] == ig_me() for c in store.ig_added_comments.get(who + ":" + key, []))
 
     # The look of the comment pills (the same cream and gold as the DM reply buttons).
@@ -684,8 +887,126 @@ init python:
         return store.ig_comment_word if n == 1 else store.ig_comments_word % n
 
     def ig_likes_text(post, lkey):
-        n = post.get("likes", 0) + (1 if store.ig_liked.get(lkey) else 0)
+        n = ig_like_count(post, lkey)
         return ig_count(n) + " " + (store.ig_like_word if n == 1 else store.ig_likes_word)
+
+    # ------------------------------------------------------------------
+    # LIKES, BY NAME. Every like is kept as who liked which post, so the story
+    # can ask about it, the likes count opens a list of who liked it, and the
+    # poster's own phone gets "liked your picture" in its bell.
+    # A post can start with likers:  "liked_by": ["clyde", "tammy"]  (they are
+    # part of its "likes" number). In the story:
+    #     $ ig_like("clyde", "emma_beach")        $ ig_unlike("clyde", "emma_beach")
+    #     if liked("sam", "bethany_glam"):        does he like it now?
+    #     if ever_liked("sam", "bethany_glam"):   did he like it at any point (even if he took it back)?
+    # ------------------------------------------------------------------
+
+    # Who likes a post now, oldest first.
+    def ig_like_list(lkey, post):
+        if lkey in store.ig_likes:
+            return list(store.ig_likes[lkey])
+        return list(post.get("liked_by", []))
+
+    # The number under a post: its starting likes, plus or minus the game's likes.
+    def ig_like_count(post, lkey):
+        start = list(post.get("liked_by", []))
+        base = max(post.get("likes", 0), len(start))
+        return max(0, base + len(ig_like_list(lkey, post)) - len(start))
+
+    def ig_likes_of(who, key=None):
+        who, key = ig_where(who, key)
+        return ig_like_list(who + ":" + key, ig_post(who, key))
+
+    def liked(liker, who, key=None):
+        return liker in ig_likes_of(who, key)
+
+    def ever_liked(liker, who, key=None):
+        who, key = ig_where(who, key)
+        return liked(liker, who, key) or liker in store.ig_unlikes.get(who + ":" + key, [])
+
+    # The heart under a post: the phone's owner likes it, or takes the like back.
+    def ig_heart(who, key):
+        me = ig_me()
+        ig_post_seen(who + ":" + key)
+        ig_set_like(me, who, key, not liked(me, who, key))
+
+    def ig_like(liker, who, key=None, notify=True):
+        who, key = ig_where(who, key)
+        ig_person(liker)                    # a clear error if the id is not in ig_people
+        ig_set_like(liker, who, key, True, notify)
+
+    def ig_unlike(liker, who, key=None):
+        who, key = ig_where(who, key)
+        ig_set_like(liker, who, key, False)
+
+    def ig_set_like(liker, who, key, on, notify=True):
+        post = ig_post(who, key)
+        lkey = who + ":" + key
+        now = ig_like_list(lkey, post)
+        if on and liker not in now:
+            store.ig_likes[lkey] = now + [liker]
+            if notify:
+                ig_like_notice(who, liker, post, lkey)
+            ig_like_reaction(liker, lkey, post)
+        elif not on and liker in now:
+            store.ig_likes[lkey] = [c for c in now if c != liker]
+            gone = store.ig_unlikes.get(lkey, [])
+            if liker not in gone:
+                store.ig_unlikes[lkey] = gone + [liker]
+            # (Any "liked your picture" notice has already gone out. Too late.)
+        renpy.restart_interaction()
+
+    # "liked your picture" in the bell of the poster's own phone (if they have one).
+    def ig_like_notice(poster, liker, post, lkey):
+        if poster == liker or poster not in phones:
+            return
+        entry = {"kind": "like", "who": liker, "chat": "", "text": store.ig_activity_texts["like"], "image": post.get("image") or "", "post": lkey}
+        ig_notice_to(poster, entry, banner=True)   # banner and sound if that phone is in hand
+
+    # The post's on_like for this person, the first time they like it.
+    def ig_like_reaction(liker, lkey, post):
+        r = (post.get("on_like") or {}).get(liker)
+        tag = liker + "|" + lkey
+        if not r or tag in store.ig_like_done:
+            return
+        store.ig_like_done = store.ig_like_done + [tag]
+        if r.get("change"):
+            counters_check_changes(r["change"], "like_reaction on " + lkey)
+            apply_counter_changes(r["change"], why="liked " + lkey)
+        if r.get("remember"):
+            remember_choice(r["remember"], "liked")
+        if r.get("dm") and (store.story_over or store.phone_browsing):
+            delay = r.get("dm_delay")
+            if delay is None:
+                delay = store.ig_like_dm_delay
+            store.ig_like_dm_queue = store.ig_like_dm_queue + [(time.time() + delay, r["dm"])]
+
+    # A DM set off by a like arrives once its time has come (ig_reply_clock).
+    def ig_like_dm_tick():
+        if not store.ig_like_dm_queue:
+            return
+        ready = [q for q in store.ig_like_dm_queue if time.time() >= q[0]]
+        if ready:
+            store.ig_like_dm_queue = [q for q in store.ig_like_dm_queue if q not in ready]
+            for when, dm in ready:
+                # "Which name for her?" may need asking first. This runs from a timer
+                # (in the middle of the screen's moment), so the question gets its own.
+                renpy.invoke_in_new_context(ask_contact_name, dm[0])
+                ig_queue_dm(*dm)
+            renpy.restart_interaction()
+
+    # Saves from before likes were kept by name: the player's old likes move across.
+    def _ig_likes_after_load():
+        old = getattr(store, "ig_liked", None) or {}
+        if not old:
+            return
+        for lkey, on in list(old.items()):
+            if on:
+                cur = list(store.ig_likes.get(lkey, []))
+                if store.player_id not in cur:
+                    store.ig_likes[lkey] = cur + [store.player_id]
+        store.ig_liked = {}
+    config.after_load_callbacks.append(_ig_likes_after_load)
 
     def ig_toggle(table, lkey):
         table[lkey] = not table.get(lkey, False)
@@ -701,7 +1022,7 @@ init python:
         h = store.ig_post_header_h + int(store.ig_page_w * post.get("ratio", store.ig_post_ratio)) + store.ig_post_icons_h + text_h
         if post.get("caption"):
             h += text_h
-        if ig_comment_count(post) > 0 or post.get("comment_menu"):
+        if ig_comment_count(post) > 0 or ig_menu_of(post):
             h += int(store.ig_post_small_size * 1.3) + pad
         h += store.ig_post_comment_h + 4
         if post.get("time"):
@@ -808,7 +1129,7 @@ init python:
                     gallery_add({"image": post["image"], "from": ig_person(who)["id"]})
         store.ig_seen = []
 
-    ig_screen_names = ["instagab_feed", "instagab_comments", "instagab_profile", "instagab_messages", "instagab_pending", "instagab_dm_history"]
+    ig_screen_names = ["instagab_feed", "instagab_comments", "instagab_profile", "instagab_messages", "instagab_pending", "instagab_dm_history", "instagab_likes", "instagab_follows"]
 
     def ig_close_all():
         # An old DM on screen borrowed the InstaGab chat look: give it back.
@@ -820,7 +1141,20 @@ init python:
     # The actions that open an OLD DM chat (read only) with someone. "back" is where the
     # back arrow goes.
     def ig_open_dm_history(who, back):
-        return [Function(ig_close_all), SetVariable("chat_app", "instagab"), Show("instagab_dm_history", who=who, back=back)]
+        return [Function(ig_close_all), Function(ig_dm_seen, who), SetVariable("chat_app", "instagab"), Show("instagab_dm_history", who=who, back=back)]
+
+    # An unread DM whose message is already there (unread_dm in a phone's start label)
+    # has been opened: it is read now. Someone else holding the phone is snooping.
+    def ig_dm_seen(who):
+        if store.waiting_dms.get(who) != "":
+            return
+        waiting = dict(store.waiting_dms)
+        waiting.pop(who, None)
+        store.waiting_dms = waiting
+        store.ig_unread = len(waiting)
+        chat_note_reader(who)
+        phone_snoop(who + ":dm")
+        renpy.restart_interaction()
 
     # The Message button on someone's profile. A DM waiting for Sam starts its scripted chat
     # (the same as tapping its row on the messages page); otherwise the old messages show.
@@ -1185,7 +1519,7 @@ screen ig_post_body(who, key):
     $ handle = ig_handle(p)
     $ n_comments = ig_comment_count(post, lkey)
     $ pic_h = int(ig_page_w * post.get("ratio", ig_post_ratio))
-    $ liked = ig_liked.get(lkey, False)
+    $ liked = (ig_me() in ig_like_list(lkey, post))
     $ saved = ig_saved.get(lkey, False)
     $ box = ig_post_icon_size + ig_hover_glow_pad
     $ open_comments = Show("instagab_comments", who=p["id"], key=key)
@@ -1217,7 +1551,7 @@ screen ig_post_body(who, key):
                 xysize (ig_page_w, pic_h)
                 padding (0, 0)
                 background None
-                action Show("image_preview", img=post["image"], wallpaper_btn=False)
+                action [Function(ig_post_seen, lkey), Show("image_preview", img=post["image"], wallpaper_btn=False)]
                 add Solid(ig_hover_dim_color) xysize (ig_page_w, pic_h) at ig_glow_on_hover(ig_hover_dim)
 
         # The heart, comment and send icons, and the ribbon on the right.
@@ -1227,7 +1561,7 @@ screen ig_post_body(who, key):
                 xpos (ig_post_pad - ig_hover_glow_pad // 2)
                 yalign 0.5
                 spacing (ig_post_icon_gap - ig_hover_glow_pad)
-                use ig_icon_btn(("heart_filled" if liked else "heart"), ig_post_icon_size, (ig_like_color if liked else ig_icon_color), (ig_like_color if liked else ig_icon_hover_color), box, box, Function(ig_toggle, ig_liked, lkey))
+                use ig_icon_btn(("heart_filled" if liked else "heart"), ig_post_icon_size, (ig_like_color if liked else ig_icon_color), (ig_like_color if liked else ig_icon_hover_color), box, box, Function(ig_heart, p["id"], key))
                 use ig_icon_btn("comment", ig_post_icon_size, ig_icon_color, ig_icon_hover_color, box, box, open_comments)
                 # VISUAL ONLY: the share plane does nothing (a post shared with someone is scripted by hand).
                 add ig_slot_icon("share", ig_post_icon_size, ig_icon_color, box, box)
@@ -1238,7 +1572,12 @@ screen ig_post_body(who, key):
                 xysize (box, box)
                 use ig_icon_btn(("bookmark_filled" if saved else "bookmark"), ig_post_icon_size, ig_icon_color, ig_icon_hover_color, box, box, Function(ig_toggle, ig_saved, lkey))
 
-        use ig_text_row(ig_likes_text(post, lkey), ig_post_text_size, ig_text_color, ig_font_bold)
+        # The likes count: tap it to see who liked the post.
+        button:
+            padding (0, 0)
+            background None
+            action ig_go("instagab_likes", who=p["id"], key=key)
+            use ig_text_row(ig_likes_text(post, lkey), ig_post_text_size, ig_text_color, ig_font_bold)
 
         if post.get("caption"):
             use ig_text_row(ig_caption_markup(handle, post["caption"]), ig_post_text_size, ig_text_color, ig_font)
@@ -1328,6 +1667,7 @@ screen instagab_comments(who, key):
     zorder 20
     use instagab_backdrop
     use ig_keys
+    on "show" action Function(ig_post_seen, who + ":" + key)
 
     $ p = ig_person(who)
     $ post = ig_post(who, key)
@@ -1528,7 +1868,8 @@ screen ig_profile_header(p, own, request=False, can_follow=True, back=None):
     $ free_left = ig_pad + outer
     $ mid_x = (free_left + ig_page_w) // 2 - ig_name_shift
     $ cy = ig_pad + outer // 2
-    $ counts = [(len(ig_posts(p)), ig_posts_label), (ig_followers(p), ig_followers_label), (ig_following(p), ig_following_label)]
+    # Only real pictures are counted (placeholder numbers and blank tiles are not).
+    $ counts = [(len([1 for k, q in ig_posts(p) if isinstance(q, dict) and q.get("image")]), ig_posts_label), (ig_followers(p), ig_followers_label), (ig_following(p), ig_following_label)]
     $ group_w = ig_group_widths(counts)
     $ total_w = sum(group_w) + ig_number_gap * (len(counts) - 1)
     $ bio_y = ig_pad + outer + 10
@@ -1567,10 +1908,23 @@ screen ig_profile_header(p, own, request=False, can_follow=True, back=None):
             ypos (cy + 6)
             spacing ig_number_gap
             for i in range(len(counts)):
-                vbox:
-                    xsize group_w[i]
-                    text ig_count(counts[i][0]) xalign 0.5 size ig_number_size color ig_text_color font ig_font_bold
-                    text counts[i][1] xalign 0.5 size ig_label_size color ig_label_color font ig_font
+                # Followers and Following can be tapped: the list of those people
+                # (not while a friend request card covers the page).
+                if i > 0 and can_follow:
+                    button:
+                        xsize group_w[i]
+                        padding (0, 0)
+                        background None
+                        action ig_go("instagab_follows", who=p["id"], which=("followers" if i == 1 else "following"), back=ig_go("instagab_profile", who=p["id"], back=back))
+                        vbox:
+                            xsize group_w[i]
+                            text ig_count(counts[i][0]) xalign 0.5 size ig_number_size color ig_text_color hover_color ig_hover_text_color font ig_font_bold
+                            text counts[i][1] xalign 0.5 size ig_label_size color ig_label_color hover_color ig_hover_text_color font ig_font
+                else:
+                    vbox:
+                        xsize group_w[i]
+                        text ig_count(counts[i][0]) xalign 0.5 size ig_number_size color ig_text_color font ig_font_bold
+                        text counts[i][1] xalign 0.5 size ig_label_size color ig_label_color font ig_font
 
         # The bio.
         text chat_text(p["bio"]):
@@ -1744,7 +2098,7 @@ screen instagab_profile(who=None, back=None, request=False):
                                     xysize (tile, tile)
                                     padding (0, 0)
                                     background None
-                                    action Show("image_preview", img=post["image"], wallpaper_btn=False)
+                                    action [Function(ig_post_seen, p["id"] + ":" + posts[i][0]), Show("image_preview", img=post["image"], wallpaper_btn=False)]
                                     add Solid(ig_hover_dim_color) xysize (tile, tile) at ig_glow_on_hover(ig_hover_dim)
                             else:
                                 add Solid(ig_tile_edge_color)
@@ -1838,12 +2192,16 @@ screen instagab_pending(back=None):
     $ m_top = ig_top + ig_strip_h
     $ m_h = ig_bar_top - m_top
     $ rows = ig_pending_rows()
+    # The gold line between the rows (ig_pending_line_show in core_instagab.rpy).
+    $ line_h = ig_pending_line_w if (ig_pending_line_show and rows) else 0
 
     use ig_strip("back", ig_pending_title, back)
-    use ig_scroll("ig_pending_vp", m_top, m_h, len(rows) * ig_dm_row_h > m_h):
+    use ig_scroll("ig_pending_vp", m_top, m_h, len(rows) * (ig_dm_row_h + line_h) + line_h > m_h):
         if not rows:
             null height 40
             text ig_pending_empty_text xalign 0.5 size 17 color ig_muted_color font ig_font
+        if line_h:
+            add Solid(ig_pending_line_color) xysize (ig_page_w, line_h)
         for row in rows:
             $ needs_you = row["kind"] in ("dm", "follow_request")
             button:
@@ -1868,9 +2226,116 @@ screen instagab_pending(back=None):
                         add Transform(row["image"], fit="cover", xysize=(ig_notice_thumb, ig_notice_thumb)) xalign 1.0 xoffset -18 yalign 0.5
                     elif needs_you:
                         add ig_disc(10, ig_ring_color) xalign 1.0 xoffset -18 yalign 0.5
+            if line_h:
+                add Solid(ig_pending_line_color) xysize (ig_page_w, line_h)
     use ig_bar("pending")
 
     use phone_nav((back or ig_go("instagab_feed")), ig_leave())
+
+
+# WHO LIKED A POST: opened by tapping the likes count under it. Newest first.
+# If the post's number is bigger than the names known, the last row says
+# "and 240 others".
+screen instagab_likes(who, key, back=None):
+    modal True
+    zorder 10
+    use instagab_backdrop
+    use ig_keys
+
+    $ post = ig_post(who, key)
+    $ lkey = who + ":" + key
+    $ names = list(reversed(ig_like_list(lkey, post)))
+    $ others = ig_like_count(post, lkey) - len(names)
+    $ m_top = ig_top + ig_strip_h
+    $ m_h = ig_bar_top - m_top
+    $ n_rows = len(names) + (1 if others > 0 else 0)
+
+    use ig_strip("back", ig_likes_title, (back or ig_go("instagab_feed")))
+    use ig_scroll("ig_likes_vp", m_top, m_h, n_rows * ig_dm_row_h > m_h):
+        if not n_rows:
+            null height 40
+            text ig_likes_empty_text xalign 0.5 size 17 color ig_muted_color font ig_font
+        for cid in names:
+            button:
+                xysize (ig_page_w, ig_dm_row_h)
+                padding (0, 0)
+                background None
+                action (ig_go("instagab_profile", who=cid, back=ig_go("instagab_likes", who=who, key=key, back=back)) if ig_has_profile(cid) else NullAction())
+                fixed:
+                    xysize (ig_page_w, ig_dm_row_h)
+                    fixed:
+                        xpos ig_post_pad
+                        yalign 0.5
+                        xysize (ig_dm_avatar, ig_dm_avatar)
+                        use ig_small_avatar(cid, ig_dm_avatar)
+                    vbox:
+                        xpos (ig_post_pad + ig_dm_avatar + 12)
+                        yalign 0.5
+                        spacing 2
+                        text ig_handle_of(cid) size ig_dm_name_size color ig_text_color font ig_font_bold
+                        text contact_display(cid) size ig_dm_text_size color ig_muted_color font ig_font
+                    add ig_icon("heart_filled", 22, ig_like_color) xalign 1.0 xoffset -18 yalign 0.5
+        if others > 0:
+            null height 10
+            text (ig_likes_others_text % ig_count(others)) xpos ig_post_pad size ig_dm_text_size color ig_muted_color font ig_font
+    use ig_bar("feed")
+
+    use phone_nav((back or ig_go("instagab_feed")), ig_leave())
+
+
+# FOLLOWERS / FOLLOWING: opened by tapping those numbers on a page. which is
+# "followers" or "following". Tap a name to open that person's page. If the
+# number is bigger than the people named, the last row says "and 60 others".
+screen instagab_follows(who, which, back=None):
+    modal True
+    zorder 10
+    use instagab_backdrop
+    use ig_keys
+
+    $ p = ig_person(who)
+    $ names = ig_follower_ids(who) if which == "followers" else ig_following_ids(who)
+    $ others = (ig_followers(p) if which == "followers" else ig_following(p)) - len(names)
+    $ title = ig_follows_followers_title if which == "followers" else ig_follows_following_title
+    $ m_top = ig_top + ig_strip_h
+    $ m_h = ig_bar_top - m_top
+    $ line_h = ig_pending_line_w if (ig_pending_line_show and names) else 0
+    $ n_rows = len(names) + (1 if others > 0 else 0)
+    $ me_back = ig_go("instagab_follows", who=who, which=which, back=back)
+
+    use ig_strip("back", title, (back or ig_go("instagab_profile", who=who)))
+    use ig_scroll("ig_follows_vp", m_top, m_h, len(names) * (ig_dm_row_h + line_h) + line_h + (40 if others > 0 else 0) > m_h):
+        if not n_rows:
+            null height 40
+            text ig_follows_empty_text xalign 0.5 size 17 color ig_muted_color font ig_font
+        if line_h:
+            add Solid(ig_pending_line_color) xysize (ig_page_w, line_h)
+        for cid in names:
+            button:
+                xysize (ig_page_w, ig_dm_row_h)
+                padding (0, 0)
+                background None
+                action ig_go("instagab_profile", who=cid, back=me_back)
+                fixed:
+                    xysize (ig_page_w, ig_dm_row_h)
+                    fixed:
+                        xpos ig_post_pad
+                        yalign 0.5
+                        xysize (ig_dm_avatar, ig_dm_avatar)
+                        use ig_small_avatar(cid, ig_dm_avatar)
+                    vbox:
+                        xpos (ig_post_pad + ig_dm_avatar + 12)
+                        yalign 0.5
+                        spacing 2
+                        text ig_handle_of(cid) size ig_dm_name_size color ig_text_color hover_color ig_hover_text_color font ig_font_bold
+                        text contact_display(cid) size ig_dm_text_size color ig_muted_color font ig_font
+            if line_h:
+                add Solid(ig_pending_line_color) xysize (ig_page_w, line_h)
+        if others > 0:
+            null height 10
+            text (ig_follows_others_text % ig_count(others)) xpos ig_post_pad size ig_dm_text_size color ig_muted_color font ig_font
+    use ig_bar("follows")
+
+    use phone_nav((back or ig_go("instagab_profile", who=who)), ig_leave())
 
 
 ##############################################################################
@@ -2050,7 +2515,35 @@ screen ig_reply_clock():
     zorder 1
     if ig_reply_queue:
         timer 0.1 repeat True action Function(ig_reply_tick)
+    # A DM that a like has set off arrives when its time comes.
+    if ig_like_dm_queue:
+        timer 0.25 repeat True action Function(ig_like_dm_tick)
 
 init python:
     config.overlay_screens.append("ig_reply_clock")
 
+
+
+# Checked once at the start: no two starting posts share a short name.
+init 5 python:
+    def _ig_check_post_names():
+        seen = {}
+        for cid, p in ig_people.items():
+            for post in p.get("posts", []):
+                if isinstance(post, dict) and post.get("name"):
+                    n = post["name"]
+                    if n in seen:
+                        raise Exception("InstaGab: two posts are called \"" + n + "\" (on " + seen[n] + "'s page and " + cid + "'s). Each post needs its own name.")
+                    seen[n] = cid
+    _ig_check_post_names()
+
+    # Checked once at the start: everyone in a follows= list has a page, and only the
+    # player's page has an inbox.
+    def _ig_check_pages():
+        if not isinstance(ig_feed_from, dict):
+            return
+        for cid, ids in ig_feed_from.items():
+            for f in ids:
+                if f not in ig_people:
+                    raise Exception("InstaGab: " + cid + "'s follows= list has '" + str(f) + "', who has no page. Make game/writer/instagab/ig_" + str(f) + ".rpy, or take the id out.")
+    _ig_check_pages()

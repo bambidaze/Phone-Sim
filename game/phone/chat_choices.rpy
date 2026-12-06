@@ -29,6 +29,8 @@
 #   label="Be careful"                        short words for the button (see below)
 #   send=me_pic("selfie_1", "Look!")          send a picture or video instead of words
 #   time="19:30" and the other extras         work as they do on me(...)
+#   silent=True                               the player sends NOTHING (a "say nothing" button):
+#                                             option("Say nothing.", label="Say nothing", silent=True)
 #
 # REMEMBERING WHAT THE PLAYER CHOSE
 #   choice([...], save="outfit"),             stores the chosen reply's value in
@@ -43,6 +45,18 @@
 #   choice([...], remember="day1_outfit"),
 #                  keeps what the player chose under this name, for good, so a
 #                  later day can ask:  remembered_choice("day1_outfit")
+#
+# PILLS ON THE LOCK SCREEN OR HOME SCREEN, for a decision in the day file (on
+# the phone, never outside it). The same buttons show; nothing is sent. It gives
+# back the value:
+#   $ pick = phone_choice([
+#         ("Unlock it", "unlock", {"sam_corruption": 1}),
+#         ("Put it back", "leave", {"sam_loyalty": 1}),
+#     ], remember="emma_phone_pickup")
+#   if pick == "unlock":
+#       ...
+#   Each line: (the words on the button, its value, the counters it moves). The
+#   counters are optional. remember= keeps it for later days, like a chat choice.
 #
 # THE LOOK of the buttons, and whether they show the whole reply, its first
 # few words, or a separate short label, is set in core_chats.rpy (section
@@ -60,9 +74,9 @@ init python:
 
     # ----- the lines the writer uses -----
 
-    def option(text=None, then=None, label=None, value=None, send=None, change=None, **kw):
+    def option(text=None, then=None, label=None, value=None, send=None, change=None, silent=False, **kw):
         return {"kind": "option", "text": text, "then": then if then is not None else [],
-                "label": label, "value": value, "send": send, "change": change, "extra": kw}
+                "label": label, "value": value, "send": send, "change": change, "silent": silent, "extra": kw}
 
     def choice(options, save=None, remember=None, **kw):
         numbered = []
@@ -186,10 +200,41 @@ init python:
         top = reply_panel_bottom - reply_panel_height(store.reply_options)
         return max(120, min(height, top - reply_window_gap - chat_top()))
 
+    # ----- pills outside a chat -----
+
+    def phone_choice(options, remember=None):
+        if not isinstance(options, (list, tuple)) or not (2 <= len(options) <= reply_max_options):
+            raise Exception("phone_choice needs between 2 and %d buttons, each written as (\"words\", \"value\") inside [ ]." % reply_max_options)
+        for n, o in enumerate(options, 1):
+            if not isinstance(o, (list, tuple)) or len(o) not in (2, 3) or not o[0]:
+                raise Exception("phone_choice, button %d: write it as (\"the words\", \"its value\") or (\"the words\", \"its value\", {\"counter\": 1})." % n)
+            if len(o) == 3 and o[2]:
+                counters_check_changes(o[2], "phone_choice, button %d" % n)
+        labels = [chat_text(o[0]) for o in options]
+        # On the lock screen the pills sit just above the slider, and the slider
+        # can't unlock the phone while they show.
+        on_lock = bool(renpy.get_screen("phone_lock"))
+        bottom = (lock_slider_ypos - 14) if on_lock else None
+        was_busy = store.slider_busy
+        store.slider_busy = True
+        store.reply_options = labels
+        try:
+            picked = renpy.call_screen("reply_wait", labels, bottom)
+        finally:
+            store.reply_options = None
+            store.slider_busy = was_busy
+        o = options[picked]
+        store.last_choice = o[1]
+        if remember:
+            remember_choice(remember, o[1])
+        if len(o) == 3 and o[2]:
+            apply_counter_changes(o[2], why=remember or ("phone_choice " + str(o[1])))
+        return o[1]
+
     # ----- playing a choice -----
 
-    # Shows the buttons, waits for a tap, sends that reply as the player's
-    # bubble, then plays the lines that belong to it.
+    # Shows the buttons, waits for a tap, sends that reply as the phone
+    # owner's bubble, then plays the lines that belong to it.
     def chat_do_choice(msg, state, history):
         options = msg["options"]
         labels = [reply_label(o) for o in options]
@@ -208,17 +253,18 @@ init python:
         if o.get("change"):
             apply_counter_changes(o["change"], why=msg.get("remember") or ("reply " + str(o["value"])))
 
-        sent = o.get("send")
-        if sent is None:
-            sent = chat_message(player_id, text=o["text"], extra=o.get("extra"))
-        chat_do_message(sent, state, history, chosen=True)
+        if not o.get("silent"):
+            sent = o.get("send")
+            if sent is None:
+                sent = chat_message(phone_me(), text=o["text"], extra=o.get("extra"))    # sent by the phone's owner
+            chat_do_message(sent, state, history, chosen=True)
         chat_play_lines(o.get("then") or [], state, history)
 
 # THE REPLY BUTTONS (the menu pills). They sit where the typing bar normally
 # is, centred under the chat. Each is a pill with a border; under the mouse the
 # whole pill changes colour. Tapping one, or pressing its number key, ends the
 # wait with that reply's number.
-screen reply_wait(labels):
+screen reply_wait(labels, bottom=None):
     zorder 15
     $ look = reply_look()
 
@@ -230,7 +276,7 @@ screen reply_wait(labels):
         xalign 1.0
         xoffset chat_xoffset
         xsize chat_window_width
-        ypos reply_panel_bottom
+        ypos (bottom or reply_panel_bottom)
         yanchor 1.0
         spacing reply_button_gap
         for i, label in enumerate(labels):

@@ -9,6 +9,8 @@
 # THE DAY AT A GLANCE
 #   07:30        the Morning card, then Sam's weekend alarm
 #   12:00        the Lunch card, Sam eats lunch at home
+#   12:10        Emma left her phone behind: Sam texts Tammy, then snoops
+#                or not                           emma_phone_day1.rpy
 #   14:00        the Afternoon card, then Emma, the outfit pictures    emma_day1.rpy
 #   14:20        Tammy, the sunglasses            tammy_day1.rpy
 #   15:40        Sam alone at home: the relief check (relief.rpy). Plays the scene when his
@@ -28,8 +30,11 @@
 #
 # THE BRANCHES
 #   1. Bethany's friend request only comes if her interest in Sam is 1 or more.
-#   2. Wife or Football (remembered as day1_sex_emma) decides the whole night.
-#   3. The Racy comment on Tammy's picture (tammy_pic_comment) brings her late chats,
+#   2. Emma's phone (12:10): Sam unlocks it or puts it back. If he unlocks it he
+#      can read Clyde's InstaGab DM and answer as Emma. Every choice there is
+#      remembered (the list is at the top of emma_phone_day1.rpy).
+#   3. Wife or Football (remembered as day1_sex_emma) decides the whole night.
+#   4. The Racy comment on Tammy's picture (tammy_pic_comment) brings her late chats,
 #      which play in Day 2 (they happen after midnight).
 #
 # THE STORY LINES A DAY FILE USES
@@ -52,7 +57,9 @@
 #   $ ig_notify("dm", "tammy", chat="tammy_dm_night1", text="...")   Tammy's DM (see d1_emma_post)
 #   $ ig_notify("like", "bethany", image="sam_1")        a pop-up banner that goes by itself: like, accepted, comment, post, mention
 #   $ ig_notify("comment", "bethany", text="Nice abs, Sam!")   the same, with your own words under the name
-#   $ ig_add_post("emma", {"image": "emma_2", "caption": "Sunday", "likes": 3, "time": "just now"})   a new post on her page
+#   $ ig_add_post("emma", {"name": "emma_sunday", "image": "emma_2", "caption": "Sunday", "likes": 3, "time": "just now"})   a new post on her page ("name" is its short name)
+#        (everyone who follows her gets "posted a new picture"; add quiet=True after the } for no notice)
+#   $ ig_open_comments("emma_tagged")                    open a post's comments, by its short name
 #   $ ig_add_followers("sam", 3)                         three new people follow Sam (ig_add_following, ig_set_followers, ig_set_following)
 #   $ ig_set_online("bethany", True)                     the green circle on her avatar (False = red)
 #   $ ig_set_unread(2)                                   the red number on the paper plane
@@ -74,16 +81,18 @@
 #   Nudges:   sam_loyalty (cheating moves it down, pull-backs up), sam_corruption (distance),
 #             and the agent scores bethany_to_sam, tammy_to_sam, alex_attraction, emma_to_sam.
 #   Routes:   none can open or lock on Day 1. No consent prompt is needed: nothing here
-#             opens same-sex, wife-with-others or feminization content.
+#             opens same-sex, wife-with-others or feminization content. Emma's phone
+#             scene nudges sam_same_sex_interest and remembers sam_clyde_felt, but
+#             opens nothing by itself.
 ##############################################################################
 
 # 07:30, Sunday morning. The game opens on the lock screen at the start time (07:30, set
 # in writer_game_setup.rpy), with the battery full. The day card shows DAY 1 and the
 # time of day, Sam's weekend alarm goes off, and the clock moves on to 12:00 (battery 87).
-# The lunch card shows and Sam eats lunch at home. Then the clock moves to 14:00 with the
-# battery at 82, the Afternoon card shows, Sam thinks about Emma's shopping trip, and her
-# outfit message arrives.
-# Next: d1_emma_outfit_notify.
+# The lunch card shows and Sam eats lunch at home. At 12:10 Emma's phone buzzes on the
+# kitchen counter: her forgotten phone scene plays (emma_phone_day1.rpy), and it comes
+# back to d1_after_emma_phone.
+# Next: d1_emma_phone_start.
 label day1_controller:
     $ set_phone_time(start_hour, start_minute, start_day, start_month)
     $ set_battery(100)
@@ -97,6 +106,14 @@ label day1_controller:
     $ phone_think("Half a block of cheddar, two slices of ham, and bread...")
     $ phone_think("Grilled ham and cheese!")
     $ phone_think("The house is quiet. My wife went out over to <tammy_nm>'s house to pick her up and go shopping.")
+    jump d1_emma_phone_start
+
+
+# About 12:40. Emma has her phone back (emma_phone_day1.rpy ends by jumping here).
+# The clock moves to 14:00 with the battery at 82, the Afternoon card shows, Sam
+# thinks about Emma's shopping trip, and her outfit message arrives.
+# Next: d1_emma_outfit_notify.
+label d1_after_emma_phone:
     $ time_lapse(hour=14, minute=0, day=game_day, month=game_month)
     $ set_battery(82)
     $ day_card()
@@ -121,7 +138,7 @@ label d1_after_outfit:
 
 
 # 14:20. Tammy asks if she left her sunglasses at Sam's (tammy_day1.rpy,
-# tammy_chat_day1). This is also where the game asks which name to show for her.
+# tammy_chat_day1).
 # The chat ends by jumping to d1_after_tammy.
 label d1_tammy_notify:
     $ new_message("tammy", "tammy_chat_day1")
@@ -305,6 +322,7 @@ label d1_all_chats_done:
 label d1_emma_post:
     $ sam_tag = "@" + ig_handle_of("sam")
     $ ig_add_post("emma", {
+        "name": "emma_tagged",
         "image": "wife_1",
         "caption": "He came, he saw, he got lucky! " + sam_tag + " #goingdown2",
         "likes": 247,
@@ -342,19 +360,20 @@ label d1_emma_post:
                            remember="emma_post_comment", value="sweet",
                            replies=[("emma", "Love you too x")]),
         ],
-    })
+    }, quiet=True)      # quiet: the "tagged you" banner below is this scene's notice
     $ renpy.write_log("D1 emma_post: Emma's post added")
     show screen phone_homescreen
     $ ig_notify("mention", "emma", text="tagged you in a post", image="wife_1")
     # The red circle stays on the InstaGab icon. The story waits here until Sam taps it,
     # then takes him straight to Emma's comments.
     $ ig_wait_for_open()
-    $ ig_open_comments("emma", "a0")
+    $ ig_open_comments("emma_tagged")
     $ ig_run_scene()
     # Sam flirted back (Playful or Tease): Tammy posts her picture. Sam goes to the home
     # screen, her banner arrives, and when he opens InstaGab he is taken to her new post.
     if remembered_choice_is("tammy_banter", "cheeky") or remembered_choice_is("tammy_banter", "tease"):
         $ ig_add_post("tammy", {
+            "name": "tammy_club",
             "image": "tammy_1",
             "caption": "girls' night out",
             "likes": 187,
@@ -375,7 +394,7 @@ label d1_emma_post:
                                remember="tammy_pic_comment", value="nice",
                                replies=[("tammy", "Thank you handsome")]),
             ],
-        })
+        }, quiet=True)      # quiet: the "posted" banner below is this scene's notice
         # Sam goes back to the home screen; then her "posted a picture" banner arrives and the
         # red circle waits on the InstaGab icon. The hint box tells him to open InstaGab, and he
         # is taken to her post.
@@ -383,7 +402,7 @@ label d1_emma_post:
         $ renpy.pause(1.0, hard=True)
         $ ig_notify("post", "tammy", image="tammy_1")
         $ ig_wait_for_open("Tammy posted a picture. Open InstaGab.")
-        $ ig_open_comments("tammy", "a0")
+        $ ig_open_comments("tammy_club")
         $ ig_run_scene()
     # Out of InstaGab, back to the home screen.
     $ ig_leave_now()

@@ -23,12 +23,32 @@
 #   the start date                          writer_game_setup.rpy
 ##############################################################################
 
-# Minutes the clock has jumped since each chat was last opened:
-# {contact id: minutes}. Saved with the game.
+# Minutes the clock has jumped since each chat was last opened, kept per
+# phone: {"sam|tammy": minutes}. A shared chat has one count for both phones
+# ("shared|emma+sam"), so its "later" line is only added once. Saved with the game.
 default lapse_by_chat = {}
 
 init python:
     import datetime
+
+    # The name a chat's "later" count is kept under (see lapse_by_chat).
+    def chat_lapse_key(owner, chat_name):
+        key = shared_chat_key(owner, chat_name)
+        if key:
+            return "shared|" + key
+        return str(owner) + "|" + str(chat_name)
+
+    # Every chat on every phone, once each, as its lapse_by_chat name.
+    def chat_lapse_keys():
+        lists = [(store.phone_owner_now, store.chat_history)]
+        for owner, data in store.phone_stash.items():
+            if owner != store.phone_owner_now:
+                lists.append((owner, data.get("chat_history", {})))
+        keys = set()
+        for owner, chats in lists:
+            for cid in chats:
+                keys.add(chat_lapse_key(owner, cid))
+        return keys
 
     def time_lapse(hour, minute, day, month, year=None, duration=None):
         # duration = total seconds the count takes. Leave it out to use
@@ -49,8 +69,8 @@ init python:
 
         # Remember the jump for every chat that already has messages, for the
         # "N minutes later" line the next time each one is opened.
-        for cid in store.chat_history:
-            store.lapse_by_chat[cid] = store.lapse_by_chat.get(cid, 0) + total_minutes
+        for key in chat_lapse_keys():
+            store.lapse_by_chat[key] = store.lapse_by_chat.get(key, 0) + total_minutes
 
         frame_time = 0.04
         frames = max(1, int(duration / frame_time))
