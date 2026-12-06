@@ -6,8 +6,8 @@
 #
 # The PEOPLE on InstaGab (their bios, followers and the pictures they had
 # posted before the game starts) are not here. They are in
-#     game/writer/story/instagab/instagab_profiles.rpy
-# which also lists the story lines, like $ ig_add_post(...).
+#     game/writer/instagab/   (one file per person: ig_emma.rpy, ig_tammy.rpy...)
+# The story lines, like $ ig_add_post(...), are listed in the header of day_one.rpy.
 # Nothing in this file needs changing to write story.
 #
 # The background is two white pictures that the game colours:
@@ -106,6 +106,18 @@ define ig_tile_colors     = ["#e9dcc0", "#e2d3b3", "#efe3cb"]   # placeholder pi
 
 define ig_likes_word      = "likes"
 define ig_like_word       = "like"     # used when there is exactly one
+
+# WHO LIKED A POST (tap the likes count under a post)
+define ig_likes_title       = "Likes"             # the title on its page
+define ig_likes_empty_text  = "No likes yet"
+define ig_likes_others_text = "and %s others"    # when the number is bigger than the names known
+
+# ----- the Followers and Following lists (tap those numbers on a page) -----
+define ig_follows_followers_title = "Followers"   # the title on the followers list
+define ig_follows_following_title = "Following"   # the title on the following list
+define ig_follows_empty_text      = "Nobody yet"  # shown when the list is empty
+define ig_follows_others_text     = "and %s others"   # when the number is bigger than the people named
+define ig_like_dm_delay     = 6.0                 # seconds before a DM set off by a like arrives (like_reaction)
 define ig_comments_word   = "View all %d comments"
 define ig_comment_word    = "View 1 comment"
 define ig_add_comment_word = "Add a comment..."
@@ -299,6 +311,9 @@ define ig_bar_pending_icon_color = "#221a1f"   # the bell on it
 # ----- the pending list (the bell) -----
 define ig_pending_title      = "Notifications"   # the title on its page
 define ig_pending_empty_text = "Nothing waiting" # shown when the list is empty
+define ig_pending_line_show  = True              # a gold line between the notifications (False = none)
+define ig_pending_line_color = "#c9a24a"         # its colour (the same gold as the comments' lines)
+define ig_pending_line_w     = 2                 # how thick it is
 
 # ----- the pop-up banners: a like, a comment and the rest -----
 # They go by themselves after ig_activity_seconds. Nothing to tap. In the story:

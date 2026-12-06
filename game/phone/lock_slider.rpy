@@ -36,6 +36,12 @@ init python:
             # A time animation is running: put the knob back, don't unlock.
             knob.snap(0, 0, 0.25)
             return
+        if knob.x >= lock_slide_unlock_x and phone_needs_code():
+            # This phone has a code: the number pad comes up (phone_unlock.rpy).
+            knob.snap(0, 0, 0.25)
+            renpy.show_screen("phone_keypad", store.phone_owner_now, False)
+            renpy.restart_interaction()
+            return
         if knob.x >= lock_slide_unlock_x:
             renpy.play(sound_unlock, channel="sound")
             store.phone_at_end = False
@@ -52,8 +58,18 @@ screen lock_slider():
         ypos lock_slider_ypos
         xysize (320, 70)
 
-        # Track (320x70 pill image)
-        add "images/phone/lock_track.png"
+        # Track. lock_track_panel = True: drawn like the dark panel behind the
+        # big clock (same colour, see-through and edge). Otherwise the 320x70
+        # pill picture, drawn lock_track_layers times over itself (more layers =
+        # more solid) and tinted by lock_track_color (core_phone.rpy).
+        if lock_track_panel:
+            use text_panel((0, 0, 320, 70), clock_panel_fill_image, clock_panel_edge_image, clock_panel_corner)
+        else:
+            for _layer in range(max(1, int(lock_track_layers))):
+                if lock_track_color:
+                    add Transform("images/phone/lock_track.png", matrixcolor=TintMatrix(lock_track_color))
+                else:
+                    add "images/phone/lock_track.png"
 
         text chat_clean(slide_to_unlock_text):
             xpos lock_slider_text_x

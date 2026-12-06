@@ -60,6 +60,9 @@ define lock_slide_unlock_x    = 200          # how far the knob must be dragged 
 define lock_slider_text_x     = 195          # the middle of "slide to unlock", from the slider's left edge
 define lock_slider_text_color = "#ffffff99"  # "slide to unlock" (the last two letters are how solid)
 define lock_slider_arrow_color = "#333333"   # the » on the knob
+define lock_track_panel       = False        # True = the track looks like the dark panel behind the big clock (DARK PANELS)
+define lock_track_layers      = 1            # how solid the track is: 1 = as the picture, 2 = more solid, 3 = more still
+define lock_track_color       = None         # None = the picture's own white, or a colour like "#f7c6da" to tint it
 
 
 ##############################################################################
@@ -112,44 +115,34 @@ define home_wallpaper_start = "bugatti_1"    # a short name from system_wallpape
 
 ##############################################################################
 # PHONES
-# Every phone in the game. The first one is the player's. Each phone has its own
-# frame picture, its own lock screen wallpaper, its own chats and its own list of
-# contacts (a person only appears on a phone once they have messaged that phone).
-#
-# One line each:
-#   "id": {"frame": "the frame picture", "lock": "the wallpaper file"},
-#   "home": "a short name from system_wallpapers" is optional: the home screen
-#   wallpaper that phone starts with (the lock wallpaper is used if you leave it out).
-#
-# The frame and wallpaper are 471 x 945, the same as the first phone's.
-# In the story, before a chat arrives on a phone that is not the one in use:
-#     $ phone_owner("wife")
-# and to go back to the player's phone:
-#     $ phone_owner("mc")
+# Every phone in the game has its own file in game/writer/phones/, named after
+# its owner (phone_sam.rpy, phone_emma.rpy). Its frame, lock screen, home
+# wallpaper, bubbles and colours are set there. Anything a phone file leaves out
+# uses the standard settings in this file and core_chats.rpy.
+# The player's phone (player_id in writer_game_setup.rpy) is the first phone.
 ##############################################################################
-define phone_first = "mc"
-define phones = {
-    "mc":   {"frame": "images/phone/phone_frame.png",
-             "lock":  lock_wallpaper},
-    "wife": {"frame": "images/phone/phone_frame_wife.png",
-             "lock":  "writer/media/wallpapers/wife_w/wife_p_w.png",
-             # THEME: any setting in core_phone.rpy or core_chats.rpy can be
-             # given another value on this phone. Anything not listed here keeps
-             # the first phone's value. (Only settings whose names appear in
-             # a theme are switched.)
-             "theme": {
-                 # bubbles
-                 "sent_bubble":     Frame("images/phone/sent_bubble_wife.png", bubble_corner, bubble_corner, bubble_corner, bubble_corner),
-                 "received_bubble": Frame("images/phone/received_bubble_wife.png", bubble_corner, bubble_corner, bubble_corner, bubble_corner),
-                 "bubble_edge_sent_color": "#e58bb0",
-                 "bubble_edge_recv_color": "#f0b7cf",
-                 "bubble_edge_strength":   0.5,
-                 "wa_text_color":     "#5a1f3d",
-                 "wa_time_color":     "#a8607f",
-                 "system_line_color": "#b07a92",
-                 "ig_feed_title":    "<wife_nm>'s Feed",    # her InstaGab header
-             }},
-}
+
+# PICKING UP ANOTHER PHONE (phone_unlock.rpy)
+# The number pad for a phone with a lock code (lock_code in its phone file):
+define keypad_title_text      = "Enter passcode"
+define keypad_wrong_text      = "Wrong code"
+define keypad_cancel_text     = "Cancel"
+define keypad_delete_text     = "Delete"
+define keypad_top             = 300        # its top edge, from the top of the game screen
+define keypad_key_size        = 96         # how big each number key is
+define keypad_key_gap         = 22         # the space between the keys
+define keypad_key_alpha       = 0.28       # how solid the key circles are (0 to 1)
+define keypad_text_color      = "#ffffff"
+define keypad_text_size       = 40
+define keypad_dim_color       = "#000000e6"   # the dark layer over the lock screen (the last two letters are how solid: 00 clear, ff solid)
+define keypad_auto_speed      = 0.35       # unlock_phone(..., auto=True): seconds between each digit
+# The button that ends browse_phone, beside the phone:
+define browse_button_xpos     = 0.30       # across the game screen (0 = left edge, 1 = right edge)
+define browse_button_ypos     = 0.86       # down the game screen
+define browse_button_size     = 34
+# The "Save to my phone" button on a picture in someone else's phone:
+define save_to_my_phone_text      = "Save to my phone"
+define save_to_my_phone_done_text = "Saved"
 
 define system_wallpapers = [
     ("bugatti_1", "writer/media/wallpapers/system_w/bugatti_1.png", "writer/media/wallpapers/system_w/bugatti_1_w.png"),
@@ -416,6 +409,9 @@ define hint_continue_text  = "Tap to continue."
 define hint_answer_text    = "Tap the green button to answer the call."
 define hint_hangup_text    = "Tap the red button to end the call."
 define hint_dial_text      = "Tap the green button to call."
+define hint_browse_text    = "Look around the phone, then press \"%s\"."   # browse_phone: %s is the button's words
+define hint_slide_text     = "Slide to unlock %s's phone."              # a locked phone with a code: the owner's name
+define hint_code_text      = "Type in %s's code: %s"                    # the number pad is open: the owner's name, then the code
 define hint_reply_text     = "Choose a reply."
 define hint_queued_call_text = "Open Calls and call %s."
 define hint_end_text       = "That's all for now. Tap the card, then slide to unlock to look around the phone."

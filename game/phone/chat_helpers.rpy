@@ -9,20 +9,32 @@
 # Inside play_chat([ ... ]), write one line per message, each ending with a comma:
 #
 #   them("Hey honey!"),                       the other person sends a message
-#   me("Hi babe."),                           the player sends a message
+#   me("Hi babe."),                           the phone's owner sends a message (on Sam's
+#                                             phone that is Sam; on Emma's phone, Emma)
 #   person("alex", "Welcome Megan."),         a group chat: Alex's name shows above the bubble
 #   person("sam", "Good evening all."),       the player in a group chat (green, on the right)
 #   them_pic("emma_1", "Come and get me."),   the other person sends a picture (the words are optional)
 #   them_pic_note("what the picture shows"),  a stand-in picture box with your description, for when the real image doesn't exist yet (me_pic_note for Sam)
-#   me_pic("selfie_1"),                       the player sends a picture
+#   me_pic("selfie_1"),                       the phone's owner sends a picture
 #   person_pic("alex", "megan_1"),            someone in a group chat sends a picture
 #   them_video("emma_goodnight"),             the other person sends a video
 #   them_video("emma_goodnight", caption="Miss you xx"),   the same, with words under it
-#   me_video("sam_clip"),                     the player sends a video
+#   me_video("sam_clip"),                     the phone's owner sends a video
 #   think("She's doing that thing again."),   a private thought on a card; waits for a click
+#                                             (always the player's thought, whoever's phone it is)
 #   think("...", name="alex"),                a thought labelled with someone else's name
 #   notice("Megan has joined the chat"),      a grey line in the middle of the chat
+#   seen(),                                   the other person reads your messages but doesn't
+#                                             answer: your grey ticks turn blue (read_ticks.rpy)
 #   add_mins(5),                              a grey "5 minutes later" line; the clock moves on 5 minutes
+#   look_at("clyde_dm_1", "Jesus.", "Why am I still looking?"),
+#                                             a picture opens big, with the player's thoughts
+#                                             on it one click at a time, then closes
+#   delete_mine(),                            the phone's owner deletes what they sent in THIS chat
+#                                             (it vanishes from this phone only; the other person
+#                                             already saw it). delete_mine(last=1): only the last one.
+#                                             For a chat that lives on one phone: an InstaGab DM, or
+#                                             someone with no phone of their own.
 #   choice([ option("..."), option("...") ]), reply buttons: the player picks what Sam sends
 #                                             (the full guide is at the top of chat_choices.rpy)
 #   if_counter("bethany_to_sam", at_least=4,  the chat looks at a counter at THIS moment and
@@ -80,9 +92,16 @@ init python:
             return text
         return emoji_fill(chat_clean(fill_names(text)))
 
-    # True if this sender is the player (player_id in writer_game_setup.rpy).
+    # WHO "ME" IS: the owner of the phone on screen. On the player's own phone
+    # that is the player; on Emma's phone it is Emma. "Me" sends the right-hand
+    # bubbles, the me(...) lines and the reply buttons.
+    # (While a phone's old chats are being filled in, it is that phone's owner.)
+    def phone_me():
+        return getattr(store, "phone_setting_up", None) or getattr(store, "phone_owner_now", None) or player_id
+
+    # True if this sender is the phone's owner, so the bubble goes on the right.
     def is_player(sender):
-        return str(sender).lower() == str(player_id).lower()
+        return str(sender).lower() == str(phone_me()).lower()
 
     # ----- the one message builder -----
     # Every message line the writer types is made here.
@@ -121,7 +140,7 @@ init python:
         return chat_message("them", text=text, extra=kw)
 
     def me(text, **kw):
-        return chat_message(player_id, text=text, extra=kw)
+        return chat_message(phone_me(), text=text, extra=kw)
 
     def person(who, text, **kw):
         return chat_message(who, text=text, group_name=who, extra=kw)
@@ -130,7 +149,7 @@ init python:
         return chat_message("them", text=caption, image=image, extra=kw)
 
     def me_pic(image, caption=None, **kw):
-        return chat_message(player_id, text=caption, image=image, extra=kw)
+        return chat_message(phone_me(), text=caption, image=image, extra=kw)
 
     # A STAND-IN PICTURE for when the real image doesn't exist yet. It shows a grey
     # picture-shaped box with your description written inside it. Tap it and it opens
@@ -147,7 +166,7 @@ init python:
         return chat_message("them", text=caption, image=pic_placeholder(description), extra=kw)
 
     def me_pic_note(description, caption=None, **kw):
-        return chat_message(player_id, text=caption, image=pic_placeholder(description), extra=kw)
+        return chat_message(phone_me(), text=caption, image=pic_placeholder(description), extra=kw)
 
     def person_pic(who, image, caption=None, **kw):
         return chat_message(who, text=caption, image=image, group_name=who, extra=kw)
@@ -162,12 +181,14 @@ init python:
         file, thumb, length = video_info(video, thumb, kw.pop("length", None))
         if length is not None:
             kw["length"] = length
-        return chat_message(player_id, text=caption, video=file, thumb=thumb, extra=kw)
+        return chat_message(phone_me(), text=caption, video=file, thumb=thumb, extra=kw)
 
-    # With no name the thought is labelled with the player's own name.
+    # With no name the thought is labelled with the player's own name, even
+    # on someone else's phone (Sam snooping on Emma's phone thinks as Sam).
+    # After become("emma") it is Emma's thought instead.
     # name="" gives a thought with no name, and name="alex" labels it with Alex.
     def think(text, name=None, **kw):
-        who = player_id if name is None else name
+        who = (getattr(store, "phone_pov", None) or player_id) if name is None else name
         shown_name = chat_clean(speaker_name(who)) if who else None
         d = {"kind": "thought", "text": chat_text(text), "name": shown_name}
         d.update(kw)
@@ -187,6 +208,19 @@ init python:
             else:
                 text = "%d minutes later" % minutes
         d = {"kind": "skip", "minutes": minutes, "text": chat_text(text)}
+        d.update(kw)
+        return d
+
+    # A picture opens big, with thoughts on it (see the cheat sheet at the top).
+    def look_at(image, *thoughts, **kw):
+        d = {"kind": "look", "image": image, "thoughts": [chat_text(t) for t in thoughts]}
+        d.update(kw)
+        return d
+
+    # The phone's owner deletes what they sent since this chat was opened (or only
+    # the last few: last=1). See the cheat sheet at the top.
+    def delete_mine(last=None, **kw):
+        d = {"kind": "delete", "last": last}
         d.update(kw)
         return d
 
@@ -258,7 +292,18 @@ init python:
                 raise Exception(where + " is not a message. Each line must look like them(\"text\") or me(\"text\") and end with a comma.")
 
             kind = msg.get("kind")
-            if kind == "typing":
+            if kind in ("typing", "read"):
+                continue
+
+            if kind == "look":
+                if not msg.get("image") or not renpy.has_image(msg["image"]):
+                    raise Exception(where + ": look_at(\"" + str(msg.get("image")) + "\"): there is no picture with that name. Use a short name from writer_pictures_and_videos.rpy.")
+                continue
+
+            if kind == "delete":
+                last = msg.get("last")
+                if last is not None and (isinstance(last, bool) or not isinstance(last, int) or last < 1):
+                    raise Exception(where + ": delete_mine(last=...) needs a whole number of 1 or more, like delete_mine(last=1).")
                 continue
 
             if kind == "skip":

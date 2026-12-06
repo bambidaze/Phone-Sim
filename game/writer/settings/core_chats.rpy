@@ -10,6 +10,7 @@
 #   SPEED              typing dots, reading time and the clock during a chat
 #   HOW A CHAT ENDS    what happens after the last message
 #   CHAT WORDING       the grey lines and labels in a chat
+#   READ TICKS         the grey and blue ticks on your own messages
 #   MESSAGES LIST      the list of contacts ("Chats")
 #
 # The banner at the top of a chat and on the Messages list rows is in
@@ -28,7 +29,7 @@ define chat_xoffset     = -37    # its right edge, from the right edge of the ga
 define chat_window_top  = 190    # its top edge, from the top of the game screen
 define chat_window_width = 400   # how wide it is
 define chat_live_height = 640    # how tall it is in a live chat
-define chat_old_height  = 560    # how tall it is in an old chat (shorter, so it ends above the « button)
+define chat_old_height  = 640    # how tall it is in an old chat (the same as a live chat, so it reaches the typing bar)
 define chat_live_message_limit = 60   # a live chat draws only its newest messages, so long chats stay fast (0 = draw them all; the saved history is never cut)
 
 
@@ -105,7 +106,8 @@ define thought_seconds       = 8            # how long the card stays before it 
 define thought_gap           = 0.6          # a short pause after each thought is cleared, in seconds, before the story goes on (0 = no pause)
 define thought_click_anywhere = True        # True: a click anywhere on the phone clears the thought card (the space bar and Enter always do). False: only a click on the card itself
 
-# The dark layer over the phone while a thought shows is set in core_phone.rpy
+define thought_dim           = False        # True: the phone goes dark behind the thought card. False: no dark layer, the phone stays bright
+# How dark that layer is, and its colour, are set in core_phone.rpy
 # (phone_dim_percent), together with the other dark layers.
 
 
@@ -157,7 +159,7 @@ define composer_mic_pos    = (401, 808)
 define reply_button_style = "label"
 define reply_trim_words   = 4        # how many words "trimmed" keeps
 
-define reply_max_options  = 4        # the most replies one choice may have
+define reply_max_options  = 5        # the most replies one choice may have (5 pills fit; more squeeze the chat)
 define reply_number_keys  = True     # True: pressing 1, 2, 3 or 4 picks a reply too
 
 # THE MENU PILLS: what each reply button looks like. A solid pill with a border
@@ -269,6 +271,41 @@ define later_day_text     = "1 day later"
 define later_days_text    = "%d days later"
 define later_week_text    = "1 week later"
 define later_weeks_text   = "%d weeks later"
+
+
+##############################################################################
+# READ TICKS
+# Two small ticks beside the time on every message you send (not in InstaGab
+# DMs). Grey: not read yet. Blue: read. When they turn blue, and the lines
+# seen() and mark_read(...), are explained at the top of phone/read_ticks.rpy.
+# A phone file can change any of these with phone_look, like
+#     read_tick_read_color = "#ff5fa2",
+##############################################################################
+
+define read_ticks_show        = True        # False = no ticks anywhere
+define read_tick_text         = "\u2713\u2713"   # the two tick marks
+define read_tick_font         = "DejaVuSans.ttf"  # a font that has the tick mark (comes with Ren'Py)
+define read_tick_size         = 17          # how big the ticks are
+define read_tick_kerning      = -7          # pulls the two ticks together, so they overlap a little
+define read_tick_gap          = 6           # space between the time and the ticks
+define read_tick_yoffset      = 0           # moves the ticks down (+) or up (-) to line up with the time
+define read_tick_read_color   = "#53bdeb"   # read (blue)
+define read_tick_unread_color = None        # not read yet (None = the same colour as the time)
+define read_tick_delay        = 1.0         # seen(): the wait before the ticks turn blue
+define read_tick_pause        = 1.5         # seen(): the wait after, before the next line
+
+# Someone with no phone of their own in the game (only phone owners can open
+# a chat): True = your messages to them turn blue when the chat ends anyway.
+# False = they stay grey until that person replies, or a seen() line or
+# mark_read(...) says they read them.
+define read_ticks_blue_at_end = False
+
+# While the other person shows "online" in a live chat, each message you send
+# turns blue by itself, read_tick_online_delay seconds after it goes.
+# me("...", read=False) keeps one grey anyway. False = only a reply, seen() or
+# mark_read(...) turns them blue.
+define read_ticks_while_online = True
+define read_tick_online_delay  = 1.5
 
 
 ##############################################################################

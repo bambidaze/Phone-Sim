@@ -152,7 +152,7 @@ init python:
     # The card works the same as in a chat (see thought_wait above). Name
     # tokens like <emma_nm> are filled in.
     def phone_think(text, name=None):
-        who = player_id if name is None else name
+        who = (getattr(store, "phone_pov", None) or player_id) if name is None else name
         shown_name = chat_clean(speaker_name(who)) if who else None
         thought_wait(chat_text(text), shown_name)
 
@@ -176,13 +176,20 @@ init python:
     def chat_open(chat_name):
         # A thought card left over from before the chat is cleared.
         renpy.hide_screen("phone_thought")
-        history = store.chat_history.setdefault(chat_name, [])
+        # A chat between two phone owners (Sam and Emma) is one shared chat.
+        history = shared_chat_link(chat_name) if store.chat_app == "whatshup" else None
+        if history is None:
+            history = store.chat_history.setdefault(chat_name, [])
         store.phone_messages = []
         store.phone_messages.extend(history)
         if store.chat_app == "instagab":
             # An InstaGab DM: its own waiting list, its own screen.
 
-            if store.waiting_dms.pop(chat_name.split(":")[0], None) is not None:
+            dm_who = chat_name.split(":")[0]
+            if dm_who in store.waiting_dms:
+                phone_snoop(chat_name)     # an unopened DM on someone else's phone
+                chat_note_reader(dm_who)
+            if store.waiting_dms.pop(dm_who, None) is not None:
                 store.ig_unread = max(0, store.ig_unread - 1)
 
             ig_close_all()
@@ -191,12 +198,17 @@ init python:
             renpy.show_screen("instagab_dm")
         else:
             if hasattr(store, "waiting_chats"):
+                if chat_name in store.waiting_chats:
+                    phone_snoop(chat_name)     # an unopened chat on someone else's phone
+                    chat_note_reader(chat_name)
                 store.waiting_chats.pop(chat_name, None)
             if hasattr(store, "waiting_out"):
                 out = dict(store.waiting_out)
                 out.pop(store.phone_owner_now + ":" + chat_name, None)
                 store.waiting_out = out
             renpy.show_screen("phone_overlay")
+            # This phone has the chat open: what was sent to its owner is read.
+            chat_seen_on_phone(history)
         chat_scroll()
         return history
 
@@ -315,6 +327,16 @@ init python:
         shown = dict(msg)
         if not shown.get("time"):
             shown["time"] = store.phone_time
+        # Read ticks (read_ticks.rpy): your own message starts grey. A message
+        # from anyone else means they have read yours, so those turn blue.
+        if is_player(sender):
+            shown.setdefault("read", False)
+        else:
+            chat_set_read(history, from_who=phone_me())
+        # In a shared chat, "them" is kept as the real person, so the line
+        # sits on the correct side on both phones.
+        if shown.get("from") == "them" and store.chat_app == "whatshup" and shared_chat_key(store.phone_owner_now, store.current_contact):
+            shown["from"] = store.current_contact
 
         renpy.play(sound_typing, channel="sound")
         history.append(shown)
@@ -324,7 +346,18 @@ init python:
             apply_counter_changes(msg["change"], why="chat with " + str(store.current_contact))
 
         read_secs = chat_read_seconds(msg)
-        renpy.pause(read_secs)
+        if is_player(sender) and chat_read_while_online(msg):
+            # The contact is online: your message turns blue while you watch
+            # (read_tick_online_delay in core_chats.rpy).
+            wait = min(read_tick_online_delay, read_secs)
+            if wait > 0:
+                renpy.pause(wait)
+            shown["read"] = True
+            renpy.restart_interaction()
+            if read_secs - wait > 0.05:
+                renpy.pause(read_secs - wait)
+        else:
+            renpy.pause(read_secs)
         if not msg.get("time"):
             # Kept for the next message, so the clock doesn't move while this
             # bubble is on screen.
@@ -338,6 +371,10 @@ init python:
     # goes "offline" (not in group chats), the grey "End of chat" line
     # appears, then the chat waits for a click and the home screen returns.
     def chat_close(history, group):
+        # Someone with no phone of their own: your messages count as read when
+        # the chat ends, if read_ticks_blue_at_end is True (core_chats.rpy).
+        if read_ticks_blue_at_end and store.chat_app == "whatshup" and not shared_chat_key(store.phone_owner_now, store.current_contact):
+            chat_set_read(history, from_who=phone_me())
         renpy.pause(chat_end_delay)
         if not group:
             store.current_status = "offline"
@@ -355,8 +392,9 @@ init python:
         renpy.hide_screen("phone_overlay")
         renpy.hide_screen("instagab_dm")
         store.chat_app = "whatshup"
-        # A chat on another phone (phone_owner) is over: the first phone is back.
-        phone_owner(phone_first)
+        # The chat is over: back to the phone in hand (the player's own, unless
+        # the story has picked up another one with borrow_phone).
+        phone_owner(store.phone_in_hand)
         renpy.show_screen("phone_homescreen")
 
     # An if_counter(...) line: reads the counter now and plays the lines that fit.
@@ -368,6 +406,34 @@ init python:
         if msg.get("below") is not None and value >= msg["below"]:
             ok = False
         chat_play_lines(msg["then"] if ok else msg["otherwise"], state, history)
+
+    # look_at(...): the picture big, a thought card for each thought, then it closes.
+    def chat_do_look(msg):
+        renpy.show_screen("image_preview", img=msg["image"], wallpaper_btn=False, _zorder=35)   # under the thought cards (zorder 40)
+        try:
+            renpy.pause(msg.get("pause", 0.6))
+            who = getattr(store, "phone_pov", None) or player_id
+            for t in msg.get("thoughts", []):
+                thought_wait(t, chat_clean(speaker_name(who)))
+        finally:
+            renpy.hide_screen("image_preview")
+
+    # delete_mine(): the phone's owner deletes the messages they sent since the chat
+    # was opened (or only the last few). They vanish from this phone's copy.
+    def chat_do_delete(msg, state, history):
+        me = phone_me()
+        mine = [i for i in range(state.get("start", 0), len(history))
+                if isinstance(history[i], dict) and history[i].get("kind") is None and is_player(history[i].get("from", ""))]
+        if msg.get("last"):
+            mine = mine[-msg["last"]:]
+        renpy.pause(msg.get("delay", 0.8))
+        gone = set(id(history[i]) for i in mine)
+        for i in reversed(mine):
+            history.pop(i)
+        store.phone_messages = [m for m in store.phone_messages if id(m) not in gone]
+        chat_scroll()
+        renpy.restart_interaction()
+        renpy.pause(msg.get("pause", 0.8))
 
     # Plays a list of chat lines in order. A choice's lines come back through here.
     def chat_play_lines(messages, state, history):
@@ -385,6 +451,12 @@ init python:
                 chat_do_choice(msg, state, history)
             elif kind == "if":
                 chat_do_if(msg, state, history)
+            elif kind == "read":
+                chat_do_read(msg, history)
+            elif kind == "delete":
+                chat_do_delete(msg, state, history)
+            elif kind == "look":
+                chat_do_look(msg)
             else:
                 chat_do_message(msg, state, history)
 
@@ -402,12 +474,14 @@ init python:
         chat_check(messages, chat_name)
 
         history = chat_open(chat_name)
-        state = {"left": 0.0, "explicit_typing": False}
+        state = {"left": 0.0, "explicit_typing": False, "start": len(history)}
 
         # Time that passed since THIS chat was last open. Used once, then cleared.
-        jumped = store.lapse_by_chat.get(chat_name, 0)
-        store.lapse_by_chat[chat_name] = 0
-        if history and jumped > 0:
+        lapse_key = chat_lapse_key(store.phone_owner_now, chat_name)
+        jumped = store.lapse_by_chat.get(lapse_key, 0)
+        store.lapse_by_chat[lapse_key] = 0
+        # (Not straight after an old chat: its "End of chat" line has the date.)
+        if history and jumped > 0 and not history[-1].get("old"):
             chat_do_system({"kind": "system", "text": chat_later_text(jumped)}, history)
 
         chat_play_lines(messages, state, history)

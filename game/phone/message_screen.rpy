@@ -43,6 +43,19 @@ init python:
     # ----- contacts: ids, names and pictures -----
 
     # A contact's fixed name (like "Office Talk"), or None.
+    # THIS PHONE'S CONTACTS, as (id, fixed name) rows: the list in its phone
+    # file (phone_contacts), or message_contacts if it has none. A name the
+    # owner saved someone as is kept in contact_alias.
+    def phone_contact_list(owner=None):
+        owner = owner or store.phone_owner_now
+        rows = phones.get(owner, {}).get("contacts")
+        if rows is None:
+            return list(message_contacts)
+        return [(cid, None) for cid, saved in rows]
+
+    def phone_contact_ids(owner=None):
+        return [c[0] for c in phone_contact_list(owner)]
+
     def contact_fixed(cid):
         for c in message_contacts:
             if c[0] == cid:
@@ -54,6 +67,14 @@ init python:
         if not cid:
             return ""
         return avatar_folder + "/" + cid + "_avatar.png"
+
+    # The picture on a banner or a Messages row: the person's avatar, or the
+    # stand-in picture (unknown_avatar.png) if theirs isn't made yet.
+    def contact_picture(cid):
+        path = contact_avatar(cid)
+        if not path or renpy.loadable(path):
+            return path
+        return avatar_folder + "/unknown_avatar.png"
 
     # Shows a different name for a contact everywhere the phone shows names (banners,
     # the Messages list, the Calls list), for example how Sam saved someone in his phone:
@@ -115,9 +136,8 @@ init python:
 
     # Adds a chat to the waiting list. The id must be in message_contacts.
     def queue_chat(cid, chat_label):
-        ids = [c[0] for c in message_contacts]
-        if cid not in ids:
-            raise Exception("queue_chat: '" + cid + "' is not in message_contacts.")
+        if cid not in phone_contact_ids():
+            raise Exception("queue_chat: '" + cid + "' is not in this phone's contacts (message_contacts, or phone_contacts in its phone file).")
         if not renpy.has_label(chat_label):
             raise Exception("queue_chat: there is no label called '" + chat_label + "'.")
         store.waiting_chats[cid] = chat_label
@@ -126,6 +146,9 @@ init python:
     #   $ new_message("emma", "emma_chat_day1")                on the home screen
     #   $ new_message("emma", "emma_chat_night1", lock=True)   on the lock screen
     #   thought="..."   adds a thought card while the banner shows (it waits for a click)
+    #   wait=False      the story carries straight on after the banner (the chat
+    #                   waits in Messages), for a message that lands while the player
+    #                   is busy, like during browse_phone
     # What the player sees:
     #   1. the first time, the first name or nickname question (if needed)
     #   2. a short wait (notify_delay)
@@ -134,11 +157,10 @@ init python:
     #   5. the banner stays for notify_time, then goes
     # The game then waits. The chat plays when the player taps the banner
     # while it shows, or the row in the Messages list.
-    def new_message(cid, chat_label, lock=False, thought=None):
+    def new_message(cid, chat_label, lock=False, thought=None, wait=True):
         # The checks come first, so a mistake in the story shows straight away.
-        ids = [c[0] for c in message_contacts]
-        if cid not in ids:
-            raise Exception("new_message: '" + cid + "' is not in message_contacts.")
+        if cid not in phone_contact_ids():
+            raise Exception("new_message: '" + cid + "' is not in this phone's contacts (message_contacts, or phone_contacts in its phone file).")
         if not renpy.has_label(chat_label):
             raise Exception("new_message: there is no label called '" + chat_label + "'.")
         ask_contact_name(cid)
@@ -161,6 +183,8 @@ init python:
             phone_think(thought)
         renpy.pause(notify_time, hard=True)
         store.show_notification = False
+        if not wait:
+            return
         # The game now waits for the player to tap the banner or open Messages,
         # which jumps into the chat. If the wait ever ends by accident (Space,
         # Enter, Ctrl-skip or a click), it simply waits again.
@@ -178,9 +202,8 @@ init python:
         return (store.phone_owner_now + ":" + cid) in store.waiting_out
 
     def start_message(cid, chat_label):
-        ids = [c[0] for c in message_contacts]
-        if cid not in ids:
-            raise Exception("start_message: '" + cid + "' is not in message_contacts.")
+        if cid not in phone_contact_ids():
+            raise Exception("start_message: '" + cid + "' is not in this phone's contacts (message_contacts, or phone_contacts in its phone file).")
         if not renpy.has_label(chat_label):
             raise Exception("start_message: there is no label called '" + chat_label + "'.")
         ask_contact_name(cid)
@@ -198,7 +221,7 @@ init python:
     # The rows of the Messages list, in order: waiting chats first, then
     # everyone else. A contact only appears once they have sent something.
     def message_rows():
-        shown = [c for c in message_contacts
+        shown = [c for c in phone_contact_list()
                  if c[0] in store.waiting_chats or store.chat_history.get(c[0])]
         waiting = [c for c in shown if c[0] in store.waiting_chats]
         others = [c for c in shown if c[0] not in store.waiting_chats]
@@ -274,7 +297,7 @@ screen message_list():
                 $ is_out = chat_is_out(c[0])
                 $ row_words, row_dot = banner_status("online" if is_out else ("new" if is_new else "offline"))
                 $ row_alert = is_new and not is_out
-                use new_banner(contact_display(c[0]), contact_avatar(c[0]), row_words, row_dot, (new_banner_ring_color if row_alert else new_banner_edge_color), row_alert, i * msg_row_gap)
+                use new_banner(contact_display(c[0]), contact_picture(c[0]), row_words, row_dot, (new_banner_ring_color if row_alert else new_banner_edge_color), row_alert, i * msg_row_gap)
                 if is_new:
                     # Waiting: tapping it plays the chat.
                     button:
@@ -323,7 +346,14 @@ screen message_history(cid):
 
     use chat_view("history_vp", hist_adj, chat_history.get(cid, []), chat_old_height)
 
+    # One redraw just after it opens, once the chat's real height is known,
+    # so the scroll handle shows on a long chat.
+    timer 0.05 action Function(renpy.restart_interaction)
+
+    # Opening it counts as reading it: the sender's ticks turn blue (read_ticks.rpy).
+    on "show" action Function(chat_seen_history, cid)
+
     $ old_words, old_dot = banner_status("offline")
-    use new_banner(contact_display(cid), contact_avatar(cid), old_words, old_dot, new_banner_edge_color, False, banner_top)
+    use new_banner(contact_display(cid), contact_picture(cid), old_words, old_dot, new_banner_edge_color, False, banner_top)
 
     use phone_back_button([Hide("message_history"), Show("message_list")])

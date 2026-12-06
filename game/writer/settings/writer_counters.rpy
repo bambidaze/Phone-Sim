@@ -80,6 +80,9 @@ init python:
     # loyalty: low = cheating, high = loyal to Emma. One act moves it once. It is the
     # only score for cheating, flirting and betrayal.
     new_counter("sam_loyalty",      "Sam's loyalty to Emma",    start=85, group="Sam")
+    # snooping: +1 when he reads an unopened message on someone else's phone,
+    # once each time he picks a phone up (borrow_phone, phone_owner.rpy).
+    new_counter("sam_snooping",     "Sam's snooping",           start=0,  group="Sam")
     # feminization: the shared stem for the feminization and sissy content (hypno, sub
     # and feminization porn, makeup, being dressed). It splits into the sissy and trans
     # branches only at the fork (fem_branch in writer_paths.rpy). A small daily cap

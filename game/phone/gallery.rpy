@@ -20,7 +20,7 @@ default gallery_items = []
 
 # The wallpaper the home screen shows: a short name from the wallpaper lists in
 # core_phone.rpy (section WALLPAPERS). It is saved with the game.
-default phone_home_wallpaper = home_wallpaper_start
+default phone_home_wallpaper = phones[phone_first].get("home") or home_wallpaper_start   # the player's phone file sets it (game/writer/phones/)
 
 init python:
 
@@ -45,13 +45,33 @@ init python:
         else:
             who = sender
 
-        store.gallery_items.append({
+        item = {
             "image": msg.get("image"),
             "video": msg.get("video"),
             "thumb": msg.get("thumb"),
             "length": msg.get("length"),
             "who": who,
-        })
+        }
+        store.gallery_items.append(item)
+
+        # A picture in a shared chat (Sam and Emma) is in both their galleries.
+        other = store.current_contact
+        if store.chat_app == "whatshup" and shared_chat_key(store.phone_owner_now, other):
+            gallery_add_to_other(other, item)
+
+    # Puts a gallery item on another person's phone while it is put away.
+    def gallery_add_to_other(owner, item):
+        stash = dict(store.phone_stash)
+        kept = dict(stash.get(owner) or {})
+        items = list(kept.get("gallery_items") or [])
+        key = gallery_key(item)
+        for old in items:
+            if gallery_key(old) == key:
+                return
+        items.append(dict(item))
+        kept["gallery_items"] = items
+        stash[owner] = kept
+        store.phone_stash = stash
 
     # The name on a tile's tag.
     def gallery_name(who):

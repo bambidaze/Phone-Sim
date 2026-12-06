@@ -10,6 +10,7 @@
 #   - a call coming in (answer it with the green button), or a finished call (end it
 #     with the red button)
 #   - the dial screen, waiting for the green button
+#   - a locked phone with a code: first "slide to unlock", then (number pad open) the code to type
 #   - reply buttons on screen, waiting for a pick
 #   - a picture, a video or the end of a chat, waiting for a click
 #   - a phone call coming in, waiting for Sam to answer it with the green button
@@ -28,6 +29,16 @@
 # parts of the story where the player is free to wander round the phone:
 #     $ set_free_roam_hint("Have a look around the phone.")     show this line
 #     $ clear_free_roam_hint()                                  take it away again
+# ONE STEP AT A TIME: give a list of steps instead of one line. The box shows the
+# first step, and moves on by itself once the player reaches the screen that step
+# asks for:
+#     $ set_free_roam_hint([
+#         hint_step("Open InstaGab.", screen="instagab_feed"),
+#         hint_step("Tap your avatar at the top.", screen="instagab_profile", who="sam"),
+#         hint_step("Tap Followers.", screen="instagab_follows", which="followers"),
+#         hint_step("Have a look around."),       a step with no screen stays until the end
+#     ])
+# browse_phone(..., hint=[...]) takes the same list, and adds "Then press ..." at the end.
 # Anything the story is waiting for always comes before it. With no line set, the box
 # stays hidden when nothing is waiting.
 #
@@ -35,17 +46,59 @@
 # position, and an on/off switch.
 ##############################################################################
 
-# The writer's free-roam line (saved with the game). Empty = none.
+# The writer's free-roam line (saved with the game). Empty = none. A list = steps.
 default hint_free_roam = ""
+default hint_step_at = 0        # which step of a list the player is on
 
 init python:
 
     # THE STORY LINES for free roam (see the top of this file).
     def set_free_roam_hint(text):
-        store.hint_free_roam = str(text)
+        if isinstance(text, (list, tuple)):
+            store.hint_free_roam = [hint_step(s) if isinstance(s, str) else s for s in text]
+        else:
+            store.hint_free_roam = str(text)
+        store.hint_step_at = 0
 
     def clear_free_roam_hint():
         store.hint_free_roam = ""
+        store.hint_step_at = 0
+
+    # One step of a step-by-step hint (see the top of this file). screen= is the
+    # screen that shows the step is done; any other words must match that screen's
+    # own values (who="tammy", which="following"...). who= on a profile also matches
+    # the phone owner's own page.
+    def hint_step(text, screen=None, **match):
+        return {"text": text, "screen": screen, "match": match}
+
+    def hint_step_done(step):
+        if not step.get("screen"):
+            return False
+        scr = renpy.get_screen(step["screen"])
+        if scr is None:
+            return False
+        scope = getattr(scr, "scope", None) or {}
+        for k, v in step.get("match", {}).items():
+            have = scope.get(k)
+            if k == "who" and have is None:
+                have = ig_me()
+            if have != v:
+                return False
+        return True
+
+    # The free-roam words now. For a list of steps, the first step not done yet.
+    def hint_free_roam_text():
+        h = store.hint_free_roam
+        if not isinstance(h, (list, tuple)):
+            return h
+        if not h:
+            return ""
+        i = store.hint_step_at
+        while i < len(h) - 1 and hint_step_done(h[i]):
+            i += 1
+        if i != store.hint_step_at:
+            store.hint_step_at = i
+        return h[min(i, len(h) - 1)]["text"]
 
     # The words the box should show right now, or None for no box. The checks run in the
     # order of the list at the top of this file; the first one that is true wins.
@@ -70,6 +123,15 @@ init python:
             # C. Sam is on the dial screen: the green button makes the call.
             if getattr(store, "call_state", "") == "idle":
                 return chat_clean(hint_dial_text)
+
+            # C2. A locked phone with a code is in hand (phone_unlock.rpy). The
+            # next step: slide the lock screen; then, with the number pad open,
+            # type in the code (the hint shows it).
+            if renpy.get_screen("phone_lock") and phone_needs_code():
+                owner = store.phone_owner_now
+                if renpy.get_screen("phone_keypad"):
+                    return chat_clean(hint_code_text) % (chat_clean(speaker_name(owner)), str(phones[owner].get("lock_code")))
+                return chat_clean(hint_slide_text) % chat_clean(speaker_name(owner))
 
             # D. Reply buttons are on screen: pick one.
             if store.reply_options:
@@ -123,8 +185,9 @@ init python:
                 return chat_clean(hint_end_text)
 
             # 5. Nothing is waiting: the writer's free-roam line, if there is one.
-            if store.hint_free_roam:
-                return chat_text(store.hint_free_roam)
+            roam = hint_free_roam_text()
+            if roam:
+                return chat_text(roam)
         except Exception as e:
             # A hint is only a help: never let it stop the game.
             renpy.write_log("hint_current: %r", e)

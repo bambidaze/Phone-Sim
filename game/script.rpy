@@ -11,5 +11,8 @@ label start:
     # The player chooses everyone's names.
     call name_setup
 
+    # Each phone gets what is already on it (game/writer/phones/).
+    $ phone_fill_start()
+
     # Hand control to the day master
     jump day_master
