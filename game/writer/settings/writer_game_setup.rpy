@@ -12,12 +12,13 @@
 #
 # The other settings files:
 #   writer_pictures_and_videos.rpy   every picture and video the story uses
-#   core_fonts_and_sounds.rpy        fonts and sounds
-#   core_phone.rpy                   the phone: lock screen, home screen,
-#                                    status bar, banners, wallpapers
-#   core_chats.rpy                   the chats and the Messages list
-#   core_gallery_and_video.rpy       the Gallery, picture viewer, video player
-#   core_instagab.rpy                InstaGab
+#   phone.rpy                        the phone's words, sounds, wallpapers and timings
+#   tablet.rpy                       the tablet's words, wallpaper and timings
+#   advanced.rpy                     your changes to the engine's standard look
+#                                    (sizes, colours, positions, fonts)
+# The standard values of every phone and tablet setting are in the engine
+# (engine/phone/settings/ and engine/tablet/settings/). Don't edit those:
+# copy a line into advanced.rpy instead (it explains how).
 #
 # Change a value, save, and run the game. Every setting here can be changed
 # safely: none of them is engine code.
@@ -59,13 +60,14 @@ define start_year   = 2026
 #   "emma"            The hidden id. The player never sees it, and it never
 #                     changes. It is how you name this person everywhere in the
 #                     story, and their avatar picture is named after it:
-#                     game/writer/media/avatars/emma_avatar.png
+#                     game/writer/cast/emma/emma_avatar.png
 #   name=             The default first name.
 #   nickname=         The default nickname. Leave it out for no nickname.
 #   surname=          The default surname.
 #   surname_of="sam"  Use Sam's surname, whatever the player types for him.
 #                     (Use this instead of surname=.)
-#   role=             The words beside this person on the names screen.
+#   role=             Who this person is. (The relationships the player can change
+#                     are in names_table.rpy.)
 #
 # At the start of the game the player can change every name, nickname and
 # surname. A first name or surname box left blank keeps the default. A
@@ -85,13 +87,12 @@ define start_year   = 2026
 init python:
     character("sam",     name="Sam",     nickname="Sammy",   surname="Sharpe",    role="You")
     character("emma",    name="Emma",    nickname="Babe",    surname_of="sam",    role="Your wife")
-    character("tom",     name="Tom",     nickname="Tommy",   surname_of="sam",    role="Your son")
+    character("tom",     name="Tom",     nickname="Tommy",   surname="Hayward",   role="Family friend, 21, uses the guest house")
     character("tammy",   name="Tammy",   nickname="Timtam",  surname="Simbolon",  role="Emma's business partner")
     character("alex",    name="Alex",    nickname="AL",      surname="Campbell",  role="Your friend and colleague")
     character("barbara", name="Barbara", nickname="Babs",    surname_of="alex",   role="Alex's wife")
     character("megan",   name="Megan",   nickname="Red",     surname="O'Reilly",  role="The new hire at your work")
-    character("bethany", name="Bethany", nickname="Beth",    surname="Cooper",    role="Love interest")
-    character("clyde",   name="Clyde",                       surname="Mercer",    role="A man Emma followed on InstaGab")
+    character("clyde",   name="Clyde",                       surname="Mercer",    role="A man Emma follows on InstaGab")
 
 define name_max_length = 15    # the most letters allowed in one name, nickname or surname
 
@@ -123,14 +124,14 @@ define message_contacts = [
     ("alex", None),
     ("emma", None),
     ("tammy", None),
-    ("bethany", None),
     ("megan", None),
+    ("tom", None),
 ]
 
-# The folder that holds everyone's avatar picture. Each picture is named after
+# The folder that holds everyone's own folder (writer/cast/<id>/), with their avatar picture inside. Each picture is named after
 # the person's id: emma_avatar.png, alex_avatar.png and so on. The phone and
 # InstaGab both find them here.
-define avatar_folder = "writer/media/avatars"
+define avatar_folder = "writer/cast"
 
 
 ##############################################################################
@@ -143,7 +144,7 @@ define avatar_folder = "writer/media/avatars"
 ##############################################################################
 
 # ----- the welcome -----
-define welcome_game_name = "Game Title"            # the name of your game (%s in welcome_text)
+define welcome_game_name = "OfficeChat"            # the name of your game (%s in welcome_text)
 define welcome_text      = "Welcome to %s"
 define welcome_question  = "Would you like to change the default names?"
 define welcome_yes_text  = "Yes"
@@ -168,7 +169,7 @@ define contact_choice_title = "How should this contact show on the phone?"
 define contact_choice_hint  = "First name or nickname. You can't change this later."
 
 # ----- the look of all these screens -----
-define setup_backdrop_color    = "#101418"      # the whole game screen behind the card
+define setup_backdrop_color    = "#00000033"    # the whole game screen behind the card
 define contact_choice_backdrop_color = "#000000cc"   # behind the first name or nickname question (see-through, so the phone shows)
 define setup_card_color        = "#1b222a"      # the card in the middle
 define setup_text_color        = "#ffffff"      # titles, buttons and typed names

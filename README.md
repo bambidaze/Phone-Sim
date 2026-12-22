@@ -1,34 +1,41 @@
-# Temptations (Ren'Py phone sim)
+# OfficeChat
 
-This is the working copy of the Temptations game: a Ren'Py visual novel built around an
-imaginary phone (WhatsHup chats, InstaGab feed, calls, gallery, videos) plus a tablet and
-live-action scenes. The phone system is also being developed as a reusable template that
-other creators can buy and use.
+A phone for Ren'Py games. The player holds a working phone: WhatsHup chats, the InstaGab
+feed with private messages, calls, wallpapers and a gallery, a clock and a battery. There
+is a tablet for full-screen video, and counters that let choices change the story.
 
-## What's in here
+It is built so that other writers can use it in their own games without touching the engine.
 
-- `game/` is the Ren'Py game folder, exactly as on the master laptop copy.
-  - `game/phone/` holds the phone screens and engine code.
-  - `game/tablet/` holds the tablet screens.
-  - `game/writer/settings/` holds the settings a writer edits (characters, paths, counters, time periods).
-  - `game/writer/story/` holds the story itself: days, chats, InstaGab profiles, relief scenes.
-  - `game/writer/media/` holds the images and videos the story uses.
-  - `game/tl/` holds the translations.
-  - `game/Manual- Read this/` holds the PDF manual.
-- `docs/Game_Feature_Spec.md` is the feature spec for the phone, tablet and live action.
+## Try it
 
-## What's deliberately not here
+1. Put this folder in your Ren'Py projects folder.
+2. Open the Ren'Py launcher, choose the project and press **Launch Project**.
+3. A new game opens a menu of nine examples. Play one, then open its file to see how it was
+   written.
 
-Compiled Ren'Py files (`.rpyc`), the `cache` and `saves` folders, `log.txt`,
-`traceback.txt` and zip backups. Ren'Py rebuilds the compiled files the next time the game
-runs, and saves stay on your own machine.
+Made with Ren'Py 8.5.2.
 
-## How to run it
+## Where things are
 
-Copy the `game` folder into a Ren'Py project folder (or point the Ren'Py launcher at a
-folder that contains it) and press Launch.
+| Folder | What it is for |
+|---|---|
+| `game/writer/story/` | Your story. The nine examples are in `examples/` |
+| `game/writer/cast/` | One folder for each character: pictures, phone and InstaGab page |
+| `game/writer/settings/` | Names, relationships, counters and the look of the phone |
+| `game/writer/media/` | Backgrounds and wallpapers |
+| `game/engine/` | The phone and tablet themselves. Writers don't change anything here |
+| `manuals/` | Eight short writer's guides, one for each part |
+| `docs/Game_Feature_Spec.md` | The feature spec |
+| `licences/` | Licence notes for pictures made by others |
 
-## Versions
+To start your own story instead of the examples, follow `manuals/Building_a_Day_Writers_Guide.pdf`.
 
-The tag `v0.1-baseline` marks the first saved version, taken from the laptop master copy
-on 5 December 2026. Any later change can be compared with it, or rolled back to it.
+## What is not here
+
+Compiled files (`.rpyc`), saves, the cache, logs and backups. Ren'Py makes the ones it needs
+when the game starts.
+
+## The earlier version
+
+OfficeChat replaces the Temptations game that was here before. That version is still in this
+repository's history, up to commit `3d9b1a6`.

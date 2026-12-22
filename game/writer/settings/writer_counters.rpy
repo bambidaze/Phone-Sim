@@ -56,20 +56,26 @@ init python:
     new_counter("emma_suspicion",   "Emma's suspicion",         start=0,  group="Emma")
     # how it FEELS to her when Sam is close to someone else (wife_sharing is what she allows)
     new_counter("emma_jealousy",    "Emma's jealousy",          start=10, group="Emma")
+    # how drunk she is (and high). Set at the start of a night out, back to 0 when the
+    # night ends. It loosens her gates on a night out (Day 6, night_day6.rpy).
+    new_counter("emma_drunk",       "Emma's drunkenness",       start=0,  group="Emma",
+                levels=[(29, "sober"), (59, "tipsy"), (100, "drunk")])
 
     # ----- Tammy -----
     new_counter("tammy_to_sam",     "Tammy's interest in Sam",  start=10, group="Tammy")
+    new_counter("sam_to_tammy",     "Sam's interest in Tammy",  start=0,  group="Tammy")
 
     # ----- Alex (two scores only) -----
     new_counter("alex_friendship",  "Alex's friendship with Sam", start=70, group="Alex")
     new_counter("alex_attraction",  "Alex's attraction to Sam", start=15, group="Alex")
 
-    # ----- Bethany -----
-    new_counter("bethany_to_sam",   "Bethany's interest in Sam", start=0, group="Bethany")
-
     # ----- Megan -----
     new_counter("megan_to_sam",         "Megan's interest in Sam",   start=0, group="Megan")
     new_counter("sam_attraction_megan", "Sam's attraction to Megan", start=0, group="Megan")
+
+    # ----- Tom -----
+    new_counter("tom_feminization", "Tom's feminization",       start=0,  group="Tom")
+
 
     # ----- Sam: the route scores. These are the only scores the routes read. -----
     # dominance: low = submissive, high = dominant. Nudge it with a thought and pills
@@ -108,12 +114,16 @@ init python:
                 levels=[(39, "calm"), (69, "restless"), (100, "urgent")])
     # how it FEELS to him when Emma is close to someone else (frozen until a route needs it)
     new_counter("sam_jealousy",     "Sam's jealousy",           start=10, group="Sam")
+    # how drunk he is. Set at the start of a night out, back to 0 when the night ends. It
+    # loosens his gates on a night out and makes his texts sloppy (Day 6, night_day6.rpy).
+    new_counter("sam_drunk",        "Sam's drunkenness",        start=0,  group="Sam",
+                levels=[(29, "sober"), (59, "tipsy"), (100, "drunk")])
 
 ##############################################################################
 # SETTINGS
 ##############################################################################
 
-define counters_debug_enabled = True    # True: the counters table shows to the left of the phone. Set to False before you release the game.
+define counters_debug_enabled = False    # True: the counters table shows to the left of the phone. Set to False before you release the game.
 define counter_log_limit      = 500     # the most changes kept in the saved log (older ones drop off); 0 = keep all
 
 # THE COUNTERS TABLE: every counter and its value, then the remembered choices,
