@@ -79,7 +79,15 @@ screen examples_buttons():
                     text words size 32 color "#ffffff" xpos 60 yalign 0.5
                     text small size 24 color "#c5ccd3" xalign 1.0 yalign 0.5
             null height 2
-            text "Coming later: a sample game of two days" size 24 color "#c5ccd3" xalign 0.5
+            # The sample game (writer/story/sample_game/). A fresh start, so the player's
+            # names are in everything, even the old chats.
+            button:
+                xysize (980, 78)
+                padding (28, 0)
+                background "#1d4f8f"
+                hover_background "#2a6bb5"
+                action Function(renpy.full_restart, transition=None, label="sample_game_start")
+                text "PLAY THE SAMPLE GAME" size 34 color "#ffffff" align (0.5, 0.5)
     # Out of the tests, to the title screen.
     textbutton "EXIT TESTS":
         xalign 0.02

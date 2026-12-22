@@ -65,6 +65,9 @@ init python:
     new_counter("tammy_to_sam",     "Tammy's interest in Sam",  start=10, group="Tammy")
     new_counter("sam_to_tammy",     "Sam's interest in Tammy",  start=0,  group="Tammy")
 
+    # ----- Cindy -----
+    new_counter("cindy_to_sam",     "Cindy's interest in Sam",  start=0,  group="Cindy")
+
     # ----- Alex (two scores only) -----
     new_counter("alex_friendship",  "Alex's friendship with Sam", start=70, group="Alex")
     new_counter("alex_attraction",  "Alex's attraction to Sam", start=15, group="Alex")

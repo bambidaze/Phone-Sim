@@ -49,7 +49,7 @@ label sam_phone_start:
         them("Okay. Different topic. Don't judge me.", time="17:12"),
         me("That's never a good start."),
         them("You know I went to get <barbara_nm>'s flowers for Christmas? The florist on Mill Lane?"),
-        me("The ones she posted about? She looked thrilled.", time="17:13"),
+        me("The ones she sent <emma_nm> about ten pictures of? She sounded thrilled.", time="17:13"),
         them("She was. Big win. But that's not the point."),
         them_pic_note("PICTURE PLACEHOLDER: a photo taken a little too obviously from across a florist's shop. A young woman in her mid-twenties with a messy auburn bun and a green canvas apron, laughing as she trims the stems of a bunch of white roses at a wooden counter, fairy lights strung up behind her", "This is the point.", time="17:14"),
         me("<alex_nm>.", time="17:15"),

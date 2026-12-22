@@ -88,6 +88,7 @@ init python:
     character("sam",     name="Sam",     nickname="Sammy",   surname="Sharpe",    role="You")
     character("emma",    name="Emma",    nickname="Babe",    surname_of="sam",    role="Your wife")
     character("tom",     name="Tom",     nickname="Tommy",   surname="Hayward",   role="Family friend, 21, uses the guest house")
+    character("cindy",   name="Cindy",   nickname="Cinders", surname="McMath",    role="Tom's girlfriend, 21")
     character("tammy",   name="Tammy",   nickname="Timtam",  surname="Simbolon",  role="Emma's business partner")
     character("alex",    name="Alex",    nickname="AL",      surname="Campbell",  role="Your friend and colleague")
     character("barbara", name="Barbara", nickname="Babs",    surname_of="alex",   role="Alex's wife")
@@ -144,7 +145,7 @@ define avatar_folder = "writer/cast"
 ##############################################################################
 
 # ----- the welcome -----
-define welcome_game_name = "OfficeChat"            # the name of your game (%s in welcome_text)
+define welcome_game_name = "Phone Sim"             # the name of your game (%s in welcome_text)
 define welcome_text      = "Welcome to %s"
 define welcome_question  = "Would you like to change the default names?"
 define welcome_yes_text  = "Yes"

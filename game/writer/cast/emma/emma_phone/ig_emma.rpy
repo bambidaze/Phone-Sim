@@ -8,9 +8,12 @@
 ##############################################################################
 
 init 1:
-    # A brand new account: Tammy and Clyde follow her, and she follows them.
-    $ insta_profile("emma", "Wife. Mom. Business owner.", followers=2, following=2)
+    # Her account is still new. She doesn't follow Alex.
+    $ insta_profile("emma", "Wife. Chocolate addict. Business owner. Handbag collector.", followers=5, following=5)
+    $ insta_follow("emma", "sam")
     $ insta_follow("emma", "tammy")
+    $ insta_follow("emma", "barbara")
+    $ insta_follow("emma", "tom")
     $ insta_follow("emma", "clyde")
 
     # A night out with Sam (chips and curry sauce), a week before the game starts.

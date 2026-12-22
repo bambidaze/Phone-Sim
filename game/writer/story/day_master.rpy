@@ -15,31 +15,23 @@
 #      works, so the player can unlock the phone and use the Gallery and wallpapers.
 #
 # THE DAYS WRITTEN SO FAR
-#   None yet. OfficeChat starts in the InstaGab example (example_instagab.rpy) while
-#   testing_mode is True there.
+#   Day 1 of the sample game (writer/story/sample_game/day_01/day_one.rpy).
 #
-# TO ADD A NEW DAY (Day 1 as the example), in this order
-#   1. Make a folder writer/story/day_01/ and the day file in it:  day_one.rpy
-#      Its first label is  day1_controller. Start it with  $ time_lapse_day(1, 7, 30)
-#   2. Put that day's chat files in the same folder, named like  emma_day1.rpy.
-#   3. In that day's last label, set the next day:
+# TO ADD A NEW DAY (Day 2 as the example), in this order
+#   1. Make a folder writer/story/sample_game/day_02/ and the day file in it:  day_two.rpy
+#      Its first label is  day2_controller. Start it with  $ time_lapse_day(2, 7, 30)
+#   2. Put that day's chat files in the same folder, named like  emma_day2.rpy.
+#   3. In the last label of the day BEFORE it, set the next day:
 #          $ counters_close_day()
 #          $ store.current_day = 2
 #          jump day_master
-#   4. Come back here and add the day's two lines below (copy the Day 1 example).
+#   4. Come back here and add the day's two lines below (copy the Day 1 lines).
 ##############################################################################
 
 label day_master:
-    # While testing_mode is True (example_instagab.rpy) the game starts in the test
-    # bench. Set testing_mode to False there to play the story.
-    if testing_mode:
-        jump testing_controller
-
-    # Day 1: also the start of a new game, because no day has been set yet.
-    # Take the # off these three lines once day1_controller exists:
-    # if not hasattr(store, "current_day") or store.current_day == 1:
-    #     $ store.current_day = 1
-    #     jump day1_controller
+    # Day 1
+    if current_day == 1:
+        jump day1_controller
 
     # Nothing written for this day yet: show the end card.
     jump end_of_content

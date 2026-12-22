@@ -59,6 +59,16 @@ image clyde_ig_1 = "writer/cast/clyde/pictures/day_01/clyde_ig_1.jpg"
 image clyde_dm_1 = "writer/cast/clyde/pictures/day_01/clyde_dm_1.jpg"
 image clyde_dm_2 = "writer/cast/clyde/pictures/day_01/clyde_dm_2.jpg"
 
+# Posts on the InstaGab pages of Tom, Alex, Babs and Cindy. Dark stand-in pictures for now: save the
+# real picture over the file, with the same name, and it shows everywhere.
+image tom_ig_1 = "writer/cast/tom/pictures/day_01/tom_ig_1.png"
+image tom_ig_2 = "writer/cast/tom/pictures/day_01/tom_ig_2.png"
+image alex_ig_1 = "writer/cast/alex/pictures/day_01/alex_ig_1.png"
+image barbara_ig_1 = "writer/cast/barbara/pictures/day_01/barbara_ig_1.png"
+image barbara_ig_2 = "writer/cast/barbara/pictures/day_01/barbara_ig_2.png"
+image cindy_ig_1 = "writer/cast/cindy/pictures/day_01/cindy_ig_1.png"
+image cindy_ig_2 = "writer/cast/cindy/pictures/day_01/cindy_ig_2.png"
+
 # BIG PICTURES. When a picture is tapped (in a chat, the Gallery or InstaGab) it
 # opens big. A picture listed here opens as the file written beside it, instead
 # of itself: the wallpaper-size picture of an InstaGab post, for example.
