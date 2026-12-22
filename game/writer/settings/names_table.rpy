@@ -14,17 +14,28 @@
 #   $ phone_think("That's my " + emma_rel + " all over.")
 #   if emma_rel == "wife":
 # The player can type anything, so always write an else: for the rest.
+#
+# WHAT THEY CALL EACH OTHER: one line per box, in this order: who is talking, who they are
+# talking to, and the usual word. "" means the first name. The player can type their own.
+# In a chat, a comment or a thought, write the tag and the game fills it in:
+#   them("Morning, <tom_calls_sam>! Is <tom_calls_emma> up yet?")
 ##############################################################################
 
 define relationships = {
     "emma":    "wife",
     "tom":     "family friend",
+    "cindy":   "friend",
     "tammy":   "friend",
     "alex":    "best friend",
     "barbara": "friend",
     "megan":   "colleague",
     "clyde":   "stranger",
 }
+
+define what_they_call = [
+    ("tom", "sam",  ""),
+    ("tom", "emma", ""),
+]
 
 define family_words = [
     "wife", "husband", "mother", "mum", "mom", "father", "dad", "sister", "brother",

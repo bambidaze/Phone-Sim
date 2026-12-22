@@ -15,6 +15,8 @@ init -14 python:
     ])
     std("relationships_heading", "Relationship")
     std("relationships_max_length", 20)             # the most letters in a relationship
+    std("what_they_call", [])                       # [("tom", "sam", ""), ...]
+    std("what_they_call_words", "%s calls %s")      # the words beside each box
 
 
 init 2 python:
@@ -23,6 +25,34 @@ init 2 python:
         for who, word in relationships.items():
             setattr(store, who + "_rel", word)
     set_usual_relationships()
+
+    # ("tom", "sam", "boss") makes tom_calls_sam, starting as "boss". "" means the first name.
+    def set_usual_calls():
+        for line in what_they_call:
+            if len(line) != 3:
+                raise Exception("what_they_call: each line must look like (\"tom\", \"sam\", \"\"). This one is " + repr(line) + ".")
+            for who in line[:2]:
+                if find_cast(who) is None:
+                    raise Exception("what_they_call: there is no character with the id '" + str(who) + "'.")
+            setattr(store, line[0] + "_calls_" + line[1], line[2])
+    set_usual_calls()
+
+    # Fills in <tom_calls_sam>, then the name tokens (fill_names in names.rpy).
+    fill_name_tokens = fill_names
+    def fill_names(text):
+        text = str(text)
+        if "_calls_" in text:
+            for who, whom, usual in what_they_call:
+                tag = who + "_calls_" + whom
+                text = text.replace("<" + tag + ">", getattr(store, tag) or getattr(store, whom + "_nm"))
+            left = re.findall(r"<[A-Za-z0-9]+_calls_[A-Za-z0-9]+>", text)
+            if left:
+                raise Exception("The text has '" + left[0] + "', but there is no line for it in what_they_call (writer/settings/names_table.rpy).")
+        return fill_name_tokens(text)
+
+    # What stands beside a box: "Tom calls Sam", with the names as they are now.
+    def calls_label(who, whom):
+        return what_they_call_words % tuple(getattr(store, i + "_nm") or find_cast(i).name for i in (who, whom))
 
     # Is this person family now? (The word in their box, or the grey one if it is empty.)
     def is_family(who):
@@ -61,6 +91,10 @@ init 2 python:
         for who, word in relationships.items():
             typed = "".join(ch for ch in getattr(store, who + "_rel") if ch not in "[]{}<>")
             setattr(store, who + "_rel", " ".join(typed.split()) or word)
+        for who, whom, usual in what_they_call:
+            tag = who + "_calls_" + whom
+            typed = "".join(ch for ch in getattr(store, tag) if ch not in "[]{}<>")
+            setattr(store, tag, " ".join(typed.split()))
         # Everyone's own surname is kept, in case the player goes back to the table.
         store.own_surnames = dict((c.ident, getattr(store, c.ident + "_sn")) for c in cast)
         new = dict((c.ident, surname_now(c.ident)) for c in cast)
@@ -105,11 +139,14 @@ screen names_table():
                     fixed:
                         xysize (w, 30)
                         text chat_clean(words) size setup_small_size color setup_hint_color
-            $ list_h = min(len(cast) * (row_h + 14), 600)
+            # The "Tom calls Sam" boxes go under the names, two to a row.
+            $ call_rows = [what_they_call[i:i + 2] for i in range(0, len(what_they_call), 2)]
+            $ list_most = max(290, 600 - 58 * max(0, len(call_rows) - 2))
+            $ list_h = min(len(cast) * (row_h + 14), list_most)
             viewport:
                 xsize sum(col_w) + 90
                 ysize list_h
-                scrollbars ("vertical" if len(cast) * (row_h + 14) > 600 else None)
+                scrollbars ("vertical" if len(cast) * (row_h + 14) > list_most else None)
                 mousewheel True
                 vbox:
                     spacing 14
@@ -141,6 +178,29 @@ screen names_table():
                                         padding (12, 0)
                                         action SetScreenVariable("editing", var)
                                         text chat_clean(shown or hint) yalign 0.5 size names_box_text_size color (setup_text_color if shown else setup_empty_text_color)
+            for row in call_rows:
+                hbox:
+                    spacing 20
+                    for who, whom, usual in row:
+                        $ var = who + "_calls_" + whom
+                        $ shown = getattr(store, var)
+                        fixed:
+                            xysize (col_w[0], row_h)
+                            text chat_clean(calls_label(who, whom)) yalign 0.5 size setup_small_size color setup_hint_color
+                        if editing == var:
+                            frame:
+                                xysize (260, row_h)
+                                background setup_box_editing_color
+                                padding (12, 0)
+                                input value VariableInputValue(var) length relationships_max_length yalign 0.5 size names_box_text_size color setup_text_color
+                        else:
+                            button:
+                                xysize (260, row_h)
+                                background setup_box_color
+                                hover_background setup_box_hover_color
+                                padding (12, 0)
+                                action SetScreenVariable("editing", var)
+                                text chat_clean(shown or getattr(store, whom + "_nm") or find_cast(whom).name) yalign 0.5 size names_box_text_size color (setup_text_color if shown else setup_empty_text_color)
             null height 10
             textbutton chat_clean(names_save_text):
                 xalign 0.5

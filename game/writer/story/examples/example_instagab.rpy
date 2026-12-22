@@ -29,6 +29,10 @@ label testing_controller:
 
 # 1. FOLLOWING ---------------------------------------------------------------
 
+    # For this test only: Sam and Emma don't follow each other yet.
+    $ insta_unfollow("sam", "emma")
+    $ insta_unfollow("emma", "sam")
+
     $ insta_follow_request("emma")
     if not insta_follows("sam", "emma"):
         $ phone_think("On second thoughts, I'd better follow my own wife.")

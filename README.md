@@ -1,4 +1,4 @@
-# OfficeChat
+# Phone Sim
 
 A phone for Ren'Py games. The player holds a working phone: WhatsHup chats, the InstaGab
 feed with private messages, calls, wallpapers and a gallery, a clock and a battery. There
@@ -10,8 +10,8 @@ It is built so that other writers can use it in their own games without touching
 
 1. Put this folder in your Ren'Py projects folder.
 2. Open the Ren'Py launcher, choose the project and press **Launch Project**.
-3. A new game opens a menu of nine examples. Play one, then open its file to see how it was
-   written.
+3. A new game opens a menu of nine examples, and a sample game. Play one, then open its file
+   to see how it was written.
 
 Made with Ren'Py 8.5.2.
 
@@ -19,7 +19,7 @@ Made with Ren'Py 8.5.2.
 
 | Folder | What it is for |
 |---|---|
-| `game/writer/story/` | Your story. The nine examples are in `examples/` |
+| `game/writer/story/` | Your story. The nine examples are in `examples/`, and a small game built the proper way is in `sample_game/` |
 | `game/writer/cast/` | One folder for each character: pictures, phone and InstaGab page |
 | `game/writer/settings/` | Names, relationships, counters and the look of the phone |
 | `game/writer/media/` | Backgrounds and wallpapers |
@@ -37,5 +37,5 @@ when the game starts.
 
 ## The earlier version
 
-OfficeChat replaces the Temptations game that was here before. That version is still in this
+Phone Sim (called OfficeChat at first) replaces the Temptations game that was here before. That version is still in this
 repository's history, up to commit `3d9b1a6`.

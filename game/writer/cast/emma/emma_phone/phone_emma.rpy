@@ -21,7 +21,7 @@ init 1 python:
     # ----- 2. HOW IT LOOKS -----
     # Anything from core_phone.rpy or core_chats.rpy can be changed here.
     phone_look("emma",
-        frame           = "engine/phone/images/phone_frame_wife.png",
+        frame           = "writer/cast/emma/emma_phone/phone_look/phone_frame_candy_pink.png",   # shiny pink plastic
         lock_wallpaper  = "writer/cast/emma/emma_phone/emma_p_w.png",
         # home_wallpaper = "...",              # left out: her lock screen picture is used
         scroll_handle   = "engine/phone/images/scroll_handle_wife.png",
@@ -64,6 +64,8 @@ init 1 python:
     phone_contacts("emma", [
         ("sam",   "<sam_nk>"),                 # her husband, saved under his nickname
         ("tammy", "<tammy_nk>"),               # her best friend, saved under her nickname
+        ("barbara", "<barbara_nk>"),           # her friend, Alex's wife
+        ("tom", None),
     ])
 
     # ----- 4. GALLERY: pictures and videos already on her phone -----
